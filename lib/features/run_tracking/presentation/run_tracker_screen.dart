@@ -1,461 +1,321 @@
-import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import '../../nutrition/data/nutrition_repository.dart';
-import '../../nutrition/domain/nutrition_calculator.dart';
-import '../data/run_repository.dart';
+import '../../workouts/theme/training_theme.dart';
+import '../data/location_permission_service.dart';
 import '../domain/gps_filter.dart';
+import '../domain/run_tracker_notifier.dart';
 import 'route_map_widget.dart';
+import 'run_history_and_analytics_screen.dart';
 
 class RunTrackerScreen extends ConsumerStatefulWidget {
-  const RunTrackerScreen({super.key});
+  final TileProvider? tileProvider;
+
+  const RunTrackerScreen({super.key, this.tileProvider});
 
   @override
   ConsumerState<RunTrackerScreen> createState() => _RunTrackerScreenState();
 }
 
 class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
-  StreamSubscription<Position>? _posSub;
-  Timer? _clockTimer;
-
-  bool _isTracking = false;
-  bool _isPaused = false;
-  bool _isAutoPaused = false;
-  String _sportType = 'Run';
-  String _statusMessage = 'Ready to track outdoor GPS route';
-
-  int _startEpochMs = 0;
-  int _elapsedSec = 0;
-  double _distanceM = 0.0;
-  int? _lowSpeedSinceMs;
-  final List<TrackedPoint> _points = [];
-
-  @override
-  void dispose() {
-    _posSub?.cancel();
-    _clockTimer?.cancel();
-    super.dispose();
-  }
-
-  Future<bool> _ensureLocationPermission() async {
-    final enabled = await Geolocator.isLocationServiceEnabled();
-    if (!enabled) {
-      setState(() => _statusMessage = 'Please enable GPS / Location services');
-      return false;
-    }
-
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      setState(() =>
-          _statusMessage = 'Location permission denied. Enable in Settings.');
-      return false;
-    }
-    return true;
-  }
-
-  Future<void> _startRun() async {
-    final ok = await _ensureLocationPermission();
-    if (!ok) return;
-
-    setState(() {
-      _isTracking = true;
-      _isPaused = false;
-      _isAutoPaused = false;
-      _startEpochMs = DateTime.now().millisecondsSinceEpoch;
-      _elapsedSec = 0;
-      _distanceM = 0.0;
-      _lowSpeedSinceMs = null;
-      _points.clear();
-      _statusMessage = 'Acquiring GPS signal...';
-    });
-
-    _clockTimer?.cancel();
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_isTracking && !_isPaused && !_isAutoPaused && mounted) {
-        setState(() => _elapsedSec += 1);
-      }
-    });
-
-    final LocationSettings settings = defaultTargetPlatform == TargetPlatform.android
-        ? AndroidSettings(
-            accuracy: LocationAccuracy.bestForNavigation,
-            distanceFilter: 2,
-            intervalDuration: const Duration(seconds: 2),
-            foregroundNotificationConfig: const ForegroundNotificationConfig(
-              notificationTitle: 'PulseTrack Run Active',
-              notificationText: 'Recording GPS route & pace in background',
-              enableWakeLock: true,
-            ),
-          )
-        : const LocationSettings(
-            accuracy: LocationAccuracy.best,
-            distanceFilter: 2,
-          );
-
-    _posSub?.cancel();
-    _posSub = Geolocator.getPositionStream(locationSettings: settings).listen(
-      _onPositionUpdate,
-      onError: (e) {
-        if (mounted) {
-          setState(() => _statusMessage = 'GPS stream error: $e');
-        }
-      },
-    );
-  }
-
-  void _onPositionUpdate(Position pos) {
-    if (!_isTracking || _isPaused || !mounted) return;
-
-    final candidate = TrackedPoint(
-      lat: pos.latitude,
-      lng: pos.longitude,
-      altitudeM: pos.altitude,
-      accuracyM: pos.accuracy,
-      speedMps: pos.speed,
-      timestampEpochMs: pos.timestamp.millisecondsSinceEpoch,
-    );
-
-    final prev = _points.isNotEmpty ? _points.last : null;
-    if (candidate.speedMps < GpsFilter.autoPauseSpeedThresholdMps) {
-      _lowSpeedSinceMs ??= candidate.timestampEpochMs;
-    } else {
-      _lowSpeedSinceMs = null;
-    }
-
-    final result = GpsFilter.evaluatePoint(
-      previous: prev,
-      candidate: candidate,
-      lowSpeedSinceEpochMs: _lowSpeedSinceMs,
-    );
-
-    setState(() {
-      switch (result.verdict) {
-        case GpsFilterVerdict.accepted:
-          _isAutoPaused = false;
-          _points.add(candidate);
-          _distanceM += result.addedDistanceMeters;
-          _statusMessage =
-              'GPS Locked (±${candidate.accuracyM.round()}m) • ${_points.length} pts';
-          break;
-        case GpsFilterVerdict.autoPaused:
-          _isAutoPaused = true;
-          _statusMessage = 'Auto-paused (stationary)';
-          break;
-        case GpsFilterVerdict.rejectedLowAccuracy:
-          _statusMessage =
-              'Weak GPS (±${candidate.accuracyM.round()}m > 20m) ignored';
-          break;
-        case GpsFilterVerdict.rejectedMicroJitter:
-        case GpsFilterVerdict.rejectedUnrealisticSpike:
-          break;
-      }
-    });
-  }
-
-  void _togglePause() {
-    setState(() {
-      _isPaused = !_isPaused;
-      _statusMessage = _isPaused ? 'Run paused' : 'Run resumed';
-    });
-  }
-
-  Future<void> _finishAndSave() async {
-    await _posSub?.cancel();
-    _clockTimer?.cancel();
-
-    final profile = ref.read(metabolicProfileStreamProvider).valueOrNull;
-    final weightKg = profile?.weightKg ?? 75.0;
-    final met = _sportType == 'Cycle'
-        ? 7.5
-        : (_sportType == 'Walk' ? 3.8 : 9.8);
-    final kcal = _distanceM < 20.0
-        ? 0.0
-        : NutritionCalculator.calculateNetMetBurn(
-            met: met,
-            weightKg: weightKg,
-            durationMinutes: _elapsedSec / 60.0,
-          );
-
-    if (_elapsedSec > 0 || _points.isNotEmpty) {
-      await ref.read(runRepositoryProvider).saveCompletedRun(
-            sportType: _sportType,
-            startEpochMs: _startEpochMs,
-            durationSec: _elapsedSec,
-            distanceM: _distanceM,
-            caloriesKcal: kcal,
-            points: List<TrackedPoint>.from(_points),
-          );
-    }
-
-    if (mounted) {
-      setState(() {
-        _isTracking = false;
-        _isPaused = false;
-        _isAutoPaused = false;
-        _statusMessage = 'Workout saved to Drift SQLite!';
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: const Color(0xFF0F766E),
-          content: Text(
-            'Saved $_sportType: ${(_distanceM / 1000).toStringAsFixed(2)} km • ${kcal.round()} kcal',
-          ),
-        ),
-      );
-    }
-  }
+  int _activeTab = 0; // 0 = MAP TRACK, 1 = DATA PANEL
 
   @override
   Widget build(BuildContext context) {
-    final workoutsAsync = ref.watch(recentWorkoutsProvider);
-    final km = (_distanceM / 1000.0).toStringAsFixed(2);
-    final duration = GpsFilter.formatDuration(_elapsedSec);
-    final pace = GpsFilter.formatPacePerKm(
-      distanceMeters: _distanceM,
-      durationSeconds: _elapsedSec,
+    final state = ref.watch(runTrackerProvider);
+    final notifier = ref.read(runTrackerProvider.notifier);
+
+    final km = (state.distanceM / 1000.0).toStringAsFixed(2);
+    final currentPace = GpsFilter.formatPaceFromSpeedMps(state.currentSpeedMps);
+    final avgPace = GpsFilter.formatPacePerKm(
+      distanceMeters: state.distanceM,
+      durationSeconds: state.movingSeconds,
     );
+    final movingDur = GpsFilter.formatDuration(state.movingSeconds);
+    final elapsedDur = GpsFilter.formatDuration(state.elapsedSeconds);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFAF8F5),
-      appBar: AppBar(
-        title: const Text(
-          'GPS Run & Map Tracker',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        backgroundColor: Colors.white,
-        elevation: 0,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      backgroundColor: TrainingTheme.bg,
+      body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Live Map View
-            RouteMapWidget(
-              points: _points,
-              height: 240,
-              fallbackCenter: const LatLng(28.6139, 77.2090),
-            ),
-            const SizedBox(height: 12),
-
-            // GPS Status + Sport Type
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    _statusMessage,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _isTracking
-                          ? const Color(0xFF0F766E)
-                          : Colors.grey.shade700,
+            // Simple Running Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'GPS RUN TRACKER',
+                          style: TextStyle(
+                            color: TrainingTheme.textSecondary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.satellite_alt,
+                              size: 13,
+                              color: _signalColor(state.signalStrength),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                _headerSignalLabel(state),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: _signalColor(state.signalStrength),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                if (!_isTracking)
-                  DropdownButton<String>(
-                    value: _sportType,
-                    isDense: true,
-                    items: const [
-                      DropdownMenuItem(value: 'Run', child: Text('Run')),
-                      DropdownMenuItem(value: 'Walk', child: Text('Walk')),
-                      DropdownMenuItem(value: 'Cycle', child: Text('Cycle')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => _sportType = v);
-                    },
-                  ),
+                  if (!state.isSessionOpen)
+                    IconButton(
+                      tooltip: 'GPS History & Analytics',
+                      icon: const Icon(
+                        Icons.bar_chart_rounded,
+                        color: TrainingTheme.textPrimary,
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                const RunHistoryAndAnalyticsScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+
+            // MAP TRACK / DATA PANEL switcher
+            Row(
+              children: [
+                _tabButton('MAP TRACK', 0),
+                _tabButton('DATA PANEL', 1),
               ],
             ),
 
-            const SizedBox(height: 12),
+            // Alerts: Draft checkpoint / Permission issue / Empty GPS warning
+            if (state.hasUnfinishedDraft && !state.isSessionOpen)
+              _banner(
+                icon: Icons.restore,
+                color: TrainingTheme.lime,
+                message: 'Unfinished GPS session found.',
+                actionLabel: 'Recover',
+                onAction: notifier.restoreDraftRun,
+                secondaryLabel: 'Discard',
+                onSecondary: notifier.discardDraftRun,
+              ),
+            if (state.phase == RunPhase.permissionIssue)
+              _banner(
+                icon: Icons.location_off,
+                color: TrainingTheme.recoveryAccent,
+                message: state.statusMessage,
+                actionLabel: state.permissionIssue ==
+                        LocationReadiness.gpsDisabled
+                    ? 'Location Settings'
+                    : 'App Settings',
+                onAction: state.permissionIssue == LocationReadiness.gpsDisabled
+                    ? notifier.openLocationSettings
+                    : notifier.openAppSettings,
+              ),
+            if (state.lastSaveWarning != null)
+              _banner(
+                icon: Icons.warning_amber_rounded,
+                color: TrainingTheme.recoveryAccent,
+                message: state.lastSaveWarning!,
+                actionLabel: 'Dismiss',
+                onAction: notifier.resetToPreRun,
+              ),
 
-            // Live Metrics HUD
+            // Main Map / Data viewport
+            Expanded(
+              child: _activeTab == 0
+                  ? RouteMapWidget(
+                      points: state.points,
+                      height: double.infinity,
+                      interactive: true,
+                      darkMode: true,
+                      followUser: state.isSessionOpen,
+                      showRecenterButton: true,
+                      borderRadius: BorderRadius.zero,
+                      tileProvider: widget.tileProvider,
+                      fallbackCenter: const LatLng(28.6139, 77.2090),
+                    )
+                  : _buildDataPanel(
+                      state: state,
+                      km: km,
+                      currentPace: currentPace,
+                      avgPace: avgPace,
+                      movingDur: movingDur,
+                      elapsedDur: elapsedDur,
+                    ),
+            ),
+
+            // Integrated Bottom Statistics & Controls Sheet
             Container(
-              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFE7E5E4)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _metricCol('$km km', 'Distance'),
-                  _metricCol(duration, 'Duration'),
-                  _metricCol('$pace /km', 'Avg Pace'),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Controls
-            if (!_isTracking)
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _startRun,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F766E),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  icon: const Icon(Icons.play_arrow),
-                  label: Text(
-                    'Start $_sportType',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 16),
-                  ),
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              decoration: const BoxDecoration(
+                color: TrainingTheme.surface,
+                border: Border(
+                  top: BorderSide(color: TrainingTheme.border),
                 ),
-              )
-            else
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _togglePause,
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      icon: Icon(_isPaused ? Icons.play_arrow : Icons.pause),
-                      label: Text(_isPaused ? 'Resume' : 'Pause'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _finishAndSave,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.deepOrange,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      icon: const Icon(Icons.stop),
-                      label: const Text('Finish'),
-                    ),
-                  ),
-                ],
               ),
-
-            const SizedBox(height: 24),
-            const Text(
-              'Saved GPS Activities',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
-            ),
-            const SizedBox(height: 10),
-
-            workoutsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Text('Error loading workouts: $e'),
-              data: (workouts) {
-                if (workouts.isEmpty) {
-                  return Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE7E5E4)),
-                    ),
-                    child: Text(
-                      'No GPS runs recorded yet. Tap Start Run above to record your first outdoor route.',
-                      textAlign: TextAlign.center,
-                      style:
-                          TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
-                    ),
-                  );
-                }
-
-                return Column(
-                  children: workouts.map((w) {
-                    final pts = GpsFilter.decodePolyline(w.polylineJson);
-                    final distKm = (w.distanceM / 1000.0).toStringAsFixed(2);
-                    final dur = GpsFilter.formatDuration(w.durationSec);
-                    final wPace = GpsFilter.formatPacePerKm(
-                      distanceMeters: w.distanceM,
-                      durationSeconds: w.durationSec,
-                    );
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE7E5E4)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '${w.type} • $distKm km',
+              child: state.phase == RunPhase.saved
+                  ? _buildSavedPanel(context, state, km, movingDur, notifier)
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.directions_run,
+                                  size: 16,
+                                  color: _phaseColor(state.phase),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _phaseLabel(state.phase),
+                                  style: TextStyle(
+                                    color: _phaseColor(state.phase),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.7,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (!state.isSessionOpen)
+                              DropdownButton<String>(
+                                value: state.sportType,
+                                dropdownColor: TrainingTheme.surfaceElevated,
+                                underline: const SizedBox.shrink(),
+                                isDense: true,
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
+                                  color: TrainingTheme.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
                                 ),
-                              ),
-                              Text(
-                                '$dur • $wPace/km • ${w.caloriesKcal.round()} kcal',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey.shade700,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.delete_outline,
-                                    size: 20, color: Colors.redAccent),
-                                tooltip: 'Delete Activity',
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(),
-                                onPressed: () async {
-                                  final db = ref.read(runRepositoryProvider).db;
-                                  await (db.delete(db.routePoints)
-                                        ..where((t) => t.workoutId.equals(w.id)))
-                                      .go();
-                                  await (db.delete(db.workouts)
-                                        ..where((t) => t.id.equals(w.id)))
-                                      .go();
+                                items: const [
+                                  DropdownMenuItem(
+                                      value: 'Run', child: Text('Run')),
+                                  DropdownMenuItem(
+                                      value: 'Walk', child: Text('Walk')),
+                                  DropdownMenuItem(
+                                      value: 'Cycle', child: Text('Cycle')),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) notifier.setSportType(v);
                                 },
+                              )
+                            else
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: TrainingTheme.limeMuted,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  state.points.isEmpty ? 'WAIT GPS' : 'LIVE',
+                                  style: const TextStyle(
+                                    color: TrainingTheme.lime,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
                               ),
-                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          km,
+                          style: const TextStyle(
+                            color: TrainingTheme.textPrimary,
+                            fontSize: 38,
+                            fontWeight: FontWeight.w900,
+                            height: 1.0,
                           ),
-                          if (pts.length >= 2) ...[
-                            const SizedBox(height: 10),
-                            RouteMapWidget(
-                              points: pts,
-                              height: 130,
-                              interactive: false,
-                              borderRadius: BorderRadius.circular(12),
+                        ),
+                        const Text(
+                          'KM (DISTANCE)',
+                          style: TextStyle(
+                            color: TrainingTheme.textSecondary,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _statCell(
+                                currentPace,
+                                'CURRENT PACE /KM',
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 30,
+                              color: TrainingTheme.border,
+                            ),
+                            Expanded(
+                              child: _statCell(
+                                movingDur,
+                                'DURATION (MOVING)',
+                              ),
                             ),
                           ],
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            Text(
+                              '$avgPace avg/km',
+                              style: const TextStyle(
+                                color: TrainingTheme.textPrimary,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '${state.caloriesKcal.round()} kcal',
+                              style: const TextStyle(
+                                color: TrainingTheme.textSecondary,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _buildControls(context, state, notifier),
+                      ],
+                    ),
             ),
           ],
         ),
@@ -463,23 +323,449 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
     );
   }
 
-  Widget _metricCol(String val, String label) {
+  Widget _tabButton(String label, int idx) {
+    final selected = _activeTab == idx;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _activeTab = idx),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? TrainingTheme.lime : TrainingTheme.border,
+                width: selected ? 2.5 : 1,
+              ),
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected
+                  ? TrainingTheme.textPrimary
+                  : TrainingTheme.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDataPanel({
+    required RunTrackerState state,
+    required String km,
+    required String currentPace,
+    required String avgPace,
+    required String movingDur,
+    required String elapsedDur,
+  }) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        GridView.count(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisCount: 2,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.65,
+          children: [
+            _panelTile('DISTANCE', '$km km', TrainingTheme.lime),
+            _panelTile('CURRENT PACE', '$currentPace /km',
+                TrainingTheme.textPrimary),
+            _panelTile('AVERAGE PACE', '$avgPace /km',
+                TrainingTheme.textPrimary),
+            _panelTile('MOVING TIME', movingDur, TrainingTheme.enduranceAccent),
+            _panelTile('ELAPSED TIME', elapsedDur, TrainingTheme.textSecondary),
+            _panelTile('CALORIES', '${state.caloriesKcal.round()} kcal',
+                TrainingTheme.recoveryAccent),
+            _panelTile(
+              'GPS ACCURACY',
+              state.lastAccuracyMeters != null
+                  ? '±${state.lastAccuracyMeters!.round()} m'
+                  : 'Unavailable',
+              TrainingTheme.mobilityAccent,
+            ),
+            _panelTile('ACCEPTED PTS', '${state.points.length}',
+                TrainingTheme.textPrimary),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _panelTile(String label, String val, Color accent) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: TrainingTheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: TrainingTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: TrainingTheme.textSecondary,
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.7,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            val,
+            style: TextStyle(
+              color: accent,
+              fontSize: 19,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildControls(
+    BuildContext context,
+    RunTrackerState state,
+    RunTrackerNotifier notifier,
+  ) {
+    if (!state.isSessionOpen) {
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: TrainingTheme.lime,
+            foregroundColor: TrainingTheme.onLime,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: const StadiumBorder(),
+          ),
+          onPressed: notifier.startRun,
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: Text(
+            'START ${state.sportType.toUpperCase()}',
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 14,
+              letterSpacing: 0.7,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final isManualPaused = state.phase == RunPhase.manuallyPaused;
+    final isFinishing = state.phase == RunPhase.finishing;
+
+    return Row(
+      children: [
+        GestureDetector(
+          onLongPress: isFinishing ? null : notifier.finishAndSave,
+          onTap: isFinishing
+              ? null
+              : () => _confirmFinishDialog(context, notifier),
+          child: Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.redAccent, width: 2.5),
+              color: const Color(0x22EF4444),
+            ),
+            alignment: Alignment.center,
+            child: const Text(
+              'STOP',
+              style: TextStyle(
+                color: Colors.redAccent,
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'PAUSE / RESUME',
+                style: TextStyle(
+                  color: TrainingTheme.textPrimary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                'hold STOP to finish',
+                style: TextStyle(
+                  color: TrainingTheme.textSecondary,
+                  fontSize: 10.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: TrainingTheme.lime,
+            foregroundColor: TrainingTheme.onLime,
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+            shape: const StadiumBorder(),
+          ),
+          onPressed: isFinishing
+              ? null
+              : (isManualPaused ? notifier.resumeManual : notifier.pauseManual),
+          child: Text(
+            isFinishing
+                ? 'SAVING...'
+                : (isManualPaused ? 'RESUME' : 'PAUSE'),
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 13.5,
+              letterSpacing: 0.6,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _confirmFinishDialog(
+    BuildContext context,
+    RunTrackerNotifier notifier,
+  ) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: TrainingTheme.surface,
+        title: const Text(
+          'Finish Activity?',
+          style: TextStyle(color: TrainingTheme.textPrimary),
+        ),
+        content: const Text(
+          'Hold the STOP button to finish immediately, or confirm finishing and saving this session now.',
+          style: TextStyle(color: TrainingTheme.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Keep Going'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: TrainingTheme.lime,
+              foregroundColor: TrainingTheme.onLime,
+            ),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              notifier.finishAndSave();
+            },
+            child: const Text('Finish & Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSavedPanel(
+    BuildContext context,
+    RunTrackerState state,
+    String km,
+    String movingDur,
+    RunTrackerNotifier notifier,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.check_circle, color: TrainingTheme.lime, size: 32),
+        const SizedBox(height: 6),
+        Text(
+          '${state.sportType.toUpperCase()} SAVED • $km KM',
+          style: TrainingTheme.cardTitle,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Moving time $movingDur • ${state.caloriesKcal.round()} kcal',
+          style: TrainingTheme.metaLabel,
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: TrainingTheme.textPrimary,
+                  side: const BorderSide(color: TrainingTheme.border),
+                ),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const RunHistoryAndAnalyticsScreen(),
+                    ),
+                  );
+                },
+                child: const Text('View History'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: TrainingTheme.lime,
+                  foregroundColor: TrainingTheme.onLime,
+                ),
+                onPressed: notifier.resetToPreRun,
+                child: const Text('Done'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _statCell(String val, String label) {
     return Column(
       children: [
         Text(
           val,
           style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF0F766E),
+            color: TrainingTheme.textPrimary,
+            fontSize: 21,
+            fontWeight: FontWeight.w900,
           ),
         ),
         const SizedBox(height: 2),
         Text(
           label,
-          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+          style: const TextStyle(
+            color: TrainingTheme.textSecondary,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+          ),
         ),
       ],
     );
+  }
+
+  Widget _banner({
+    required IconData icon,
+    required Color color,
+    required String message,
+    required String actionLabel,
+    required VoidCallback onAction,
+    String? secondaryLabel,
+    VoidCallback? onSecondary,
+  }) {
+    return Container(
+      width: double.infinity,
+      color: TrainingTheme.surfaceElevated,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: TrainingTheme.textPrimary,
+                fontSize: 11.5,
+              ),
+            ),
+          ),
+          if (secondaryLabel != null && onSecondary != null)
+            TextButton(
+              onPressed: onSecondary,
+              child: Text(secondaryLabel, style: const TextStyle(fontSize: 11)),
+            ),
+          TextButton(
+            onPressed: onAction,
+            child: Text(
+              actionLabel,
+              style: TextStyle(
+                color: color,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Color _signalColor(GpsSignalStrength s) {
+    switch (s) {
+      case GpsSignalStrength.strong:
+        return TrainingTheme.lime;
+      case GpsSignalStrength.moderate:
+        return TrainingTheme.enduranceAccent;
+      case GpsSignalStrength.weak:
+        return TrainingTheme.recoveryAccent;
+      case GpsSignalStrength.unavailable:
+        return TrainingTheme.textSecondary;
+    }
+  }
+
+  static String _headerSignalLabel(RunTrackerState state) {
+    switch (state.signalStrength) {
+      case GpsSignalStrength.strong:
+        return 'GPS SIGNAL: STRONG';
+      case GpsSignalStrength.moderate:
+        return 'GPS SIGNAL: MODERATE';
+      case GpsSignalStrength.weak:
+        return 'GPS SIGNAL: WEAK';
+      case GpsSignalStrength.unavailable:
+        return state.isSessionOpen ? 'GPS SIGNAL: SEARCHING' : 'GPS READY';
+    }
+  }
+
+  static Color _phaseColor(RunPhase p) {
+    switch (p) {
+      case RunPhase.active:
+        return TrainingTheme.lime;
+      case RunPhase.autoPaused:
+      case RunPhase.manuallyPaused:
+      case RunPhase.signalLost:
+        return TrainingTheme.recoveryAccent;
+      default:
+        return TrainingTheme.textSecondary;
+    }
+  }
+
+  static String _phaseLabel(RunPhase p) {
+    switch (p) {
+      case RunPhase.preRun:
+        return 'READY';
+      case RunPhase.acquiringGps:
+        return 'ACQUIRING GPS';
+      case RunPhase.active:
+        return 'RUN ACTIVE';
+      case RunPhase.manuallyPaused:
+        return 'PAUSED';
+      case RunPhase.autoPaused:
+        return 'AUTO-PAUSED';
+      case RunPhase.signalLost:
+        return 'SIGNAL LOST';
+      case RunPhase.finishing:
+        return 'FINISHING';
+      case RunPhase.saved:
+        return 'SAVED';
+      case RunPhase.permissionIssue:
+        return 'PERMISSION REQUIRED';
+    }
   }
 }

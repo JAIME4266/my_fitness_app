@@ -84,7 +84,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('© OpenStreetMap • CARTO'), findsOneWidget);
+      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
       expect(find.byIcon(Icons.location_on), findsOneWidget);
       expect(find.byIcon(Icons.flag_circle), findsOneWidget);
 

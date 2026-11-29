@@ -366,6 +366,23 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
+  /// GPS-only activity history (excludes training routines like "Routine: ...").
+  Stream<List<Workout>> watchGpsWorkouts({int limit = 50}) {
+    return (select(workouts)
+          ..where((t) => t.type.isIn(const ['Run', 'Walk', 'Cycle']))
+          ..orderBy([(t) => OrderingTerm.desc(t.startEpochMs)])
+          ..limit(limit))
+        .watch();
+  }
+
+  Future<void> deleteWorkoutWithRoutes(String workoutId) async {
+    await transaction(() async {
+      await (delete(routePoints)..where((t) => t.workoutId.equals(workoutId)))
+          .go();
+      await (delete(workouts)..where((t) => t.id.equals(workoutId))).go();
+    });
+  }
+
   Future<void> insertRoutePoints(List<RoutePointsCompanion> points) async {
     if (points.isEmpty) return;
     await batch((batch) {
