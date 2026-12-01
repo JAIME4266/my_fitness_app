@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+
 import '../domain/gps_filter.dart';
 
 /// Reusable map widget powered by flutter_map + OpenStreetMap tiles.
@@ -69,7 +70,8 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
     }
     if (_mapReady && widget.followUser && _isFollowing) {
       final target = _latestTarget();
-      final prevTarget = oldWidget.liveLocation ??
+      final prevTarget =
+          oldWidget.liveLocation ??
           (oldWidget.points.isNotEmpty
               ? LatLng(oldWidget.points.last.lat, oldWidget.points.last.lng)
               : null);
@@ -111,16 +113,15 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
   @override
   Widget build(BuildContext context) {
     final segments = GpsFilter.splitSegments(widget.points);
-    final allLatLngs =
-        widget.points.map((p) => LatLng(p.lat, p.lng)).toList();
+    final allLatLngs = widget.points.map((p) => LatLng(p.lat, p.lng)).toList();
 
     final center = widget.followUser
         ? (_latestTarget() ??
-            widget.fallbackCenter ??
-            const LatLng(28.6139, 77.2090))
+              widget.fallbackCenter ??
+              const LatLng(28.6139, 77.2090))
         : (allLatLngs.isNotEmpty
-            ? allLatLngs[allLatLngs.length ~/ 2]
-            : (widget.fallbackCenter ?? const LatLng(28.6139, 77.2090)));
+              ? allLatLngs[allLatLngs.length ~/ 2]
+              : (widget.fallbackCenter ?? const LatLng(28.6139, 77.2090)));
 
     final bounds = !widget.followUser && allLatLngs.length >= 2
         ? LatLngBounds.fromPoints(allLatLngs)
@@ -196,8 +197,9 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
                       for (final seg in segments)
                         if (seg.length >= 2)
                           Polyline(
-                            points:
-                                seg.map((p) => LatLng(p.lat, p.lng)).toList(),
+                            points: seg
+                                .map((p) => LatLng(p.lat, p.lng))
+                                .toList(),
                             strokeWidth: 4.5,
                             color: routeColor,
                           ),
@@ -287,9 +289,7 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
                       size: 18,
                       color: _isFollowing
                           ? routeColor
-                          : (widget.darkMode
-                              ? Colors.white70
-                              : Colors.black87),
+                          : (widget.darkMode ? Colors.white70 : Colors.black87),
                     ),
                     onPressed: _recenter,
                   ),

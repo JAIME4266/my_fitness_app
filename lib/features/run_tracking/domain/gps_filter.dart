@@ -21,30 +21,30 @@ class TrackedPoint {
   });
 
   TrackedPoint copyWith({bool? isSegmentBreak}) => TrackedPoint(
-        lat: lat,
-        lng: lng,
-        altitudeM: altitudeM,
-        accuracyM: accuracyM,
-        speedMps: speedMps,
-        timestampEpochMs: timestampEpochMs,
-        isSegmentBreak: isSegmentBreak ?? this.isSegmentBreak,
-      );
+    lat: lat,
+    lng: lng,
+    altitudeM: altitudeM,
+    accuracyM: accuracyM,
+    speedMps: speedMps,
+    timestampEpochMs: timestampEpochMs,
+    isSegmentBreak: isSegmentBreak ?? this.isSegmentBreak,
+  );
 
   Map<String, dynamic> toJson() => {
-        'lat': lat,
-        'lng': lng,
-        'alt': altitudeM,
-        't': timestampEpochMs,
-        if (isSegmentBreak) 'brk': true,
-      };
+    'lat': lat,
+    'lng': lng,
+    'alt': altitudeM,
+    't': timestampEpochMs,
+    if (isSegmentBreak) 'brk': true,
+  };
 
   factory TrackedPoint.fromJson(Map<String, dynamic> json) => TrackedPoint(
-        lat: (json['lat'] as num).toDouble(),
-        lng: (json['lng'] as num).toDouble(),
-        altitudeM: (json['alt'] as num?)?.toDouble() ?? 0.0,
-        timestampEpochMs: (json['t'] as num?)?.toInt() ?? 0,
-        isSegmentBreak: json['brk'] as bool? ?? false,
-      );
+    lat: (json['lat'] as num).toDouble(),
+    lng: (json['lng'] as num).toDouble(),
+    altitudeM: (json['alt'] as num?)?.toDouble() ?? 0.0,
+    timestampEpochMs: (json['t'] as num?)?.toInt() ?? 0,
+    isSegmentBreak: json['brk'] as bool? ?? false,
+  );
 }
 
 enum GpsFilterVerdict {
@@ -52,7 +52,6 @@ enum GpsFilterVerdict {
   rejectedLowAccuracy,
   rejectedMicroJitter,
   rejectedUnrealisticSpike,
-  autoPaused,
 }
 
 class GpsFilterResult {
@@ -60,14 +59,12 @@ class GpsFilterResult {
   final double addedDistanceMeters;
   final bool isMoving;
   final double effectiveSpeedMps;
-  final int? nextLowSpeedSinceEpochMs;
 
   const GpsFilterResult({
     required this.verdict,
     this.addedDistanceMeters = 0.0,
     this.isMoving = true,
     this.effectiveSpeedMps = 0.0,
-    this.nextLowSpeedSinceEpochMs,
   });
 }
 
@@ -102,7 +99,8 @@ class GpsFilter {
     const earthRadiusM = 6371000.0;
     final dLat = _toRad(lat2 - lat1);
     final dLng = _toRad(lng2 - lng1);
-    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+    final a =
+        math.sin(dLat / 2) * math.sin(dLat / 2) +
         math.cos(_toRad(lat1)) *
             math.cos(_toRad(lat2)) *
             math.sin(dLng / 2) *
@@ -114,12 +112,13 @@ class GpsFilter {
   /// Evaluates a candidate GPS fix against [previous].
   ///
   /// - Uses a 35m staged threshold for initial lock (`previous == null`) and 25m afterwards.
-  /// - When [isSegmentStart] is true (first point after manual resume), ignores straight-line
-  ///   distance across the pause gap and starts a fresh route segment.
+  /// - Stationary jitter (`< 2.5m` or `< 0.8 m/s`) is filtered as [GpsFilterVerdict.rejectedMicroJitter]
+  ///   and never triggers automatic pause.
+  /// - When [isSegmentStart] is true (first point after manual resume or GPS recovery),
+  ///   ignores straight-line distance across the gap and starts a fresh route segment.
   static GpsFilterResult evaluatePoint({
     required TrackedPoint? previous,
     required TrackedPoint candidate,
-    int? lowSpeedSinceEpochMs,
     String sportType = 'Run',
     bool isSegmentStart = false,
   }) {
@@ -128,10 +127,9 @@ class GpsFilter {
         : maxAccuracyMeters;
 
     if (candidate.accuracyM > accuracyLimit) {
-      return GpsFilterResult(
+      return const GpsFilterResult(
         verdict: GpsFilterVerdict.rejectedLowAccuracy,
         isMoving: false,
-        nextLowSpeedSinceEpochMs: lowSpeedSinceEpochMs,
       );
     }
 
@@ -141,16 +139,14 @@ class GpsFilter {
         addedDistanceMeters: 0.0,
         isMoving: true,
         effectiveSpeedMps: candidate.speedMps > 0 ? candidate.speedMps : 0.0,
-        nextLowSpeedSinceEpochMs: null,
       );
     }
 
     final dtMs = candidate.timestampEpochMs - previous.timestampEpochMs;
     if (dtMs <= 0) {
-      return GpsFilterResult(
+      return const GpsFilterResult(
         verdict: GpsFilterVerdict.rejectedMicroJitter,
         isMoving: false,
-        nextLowSpeedSinceEpochMs: lowSpeedSinceEpochMs,
       );
     }
 
@@ -164,37 +160,22 @@ class GpsFilter {
     final maxAllowedSpeed = maxSpeedMpsForSport(sportType);
 
     if (derivedSpeedMps > maxAllowedSpeed) {
-      return GpsFilterResult(
+      return const GpsFilterResult(
         verdict: GpsFilterVerdict.rejectedUnrealisticSpike,
         isMoving: true,
-        nextLowSpeedSinceEpochMs: lowSpeedSinceEpochMs,
       );
     }
 
-    final effectiveSpeed =
-        candidate.speedMps > 0 ? candidate.speedMps : derivedSpeedMps;
+    final effectiveSpeed = candidate.speedMps > 0
+        ? candidate.speedMps
+        : derivedSpeedMps;
 
-    final int? nextLowSpeedMs = effectiveSpeed < autoPauseSpeedThresholdMps
-        ? (lowSpeedSinceEpochMs ?? candidate.timestampEpochMs)
-        : null;
-
-    if (effectiveSpeed < autoPauseSpeedThresholdMps &&
-        nextLowSpeedMs != null &&
-        (candidate.timestampEpochMs - nextLowSpeedMs) >= autoPauseWindowMs) {
-      return GpsFilterResult(
-        verdict: GpsFilterVerdict.autoPaused,
-        isMoving: false,
-        effectiveSpeedMps: effectiveSpeed,
-        nextLowSpeedSinceEpochMs: nextLowSpeedMs,
-      );
-    }
-
-    if (distM < minDisplacementMeters) {
+    if (distM < minDisplacementMeters ||
+        effectiveSpeed < autoPauseSpeedThresholdMps) {
       return GpsFilterResult(
         verdict: GpsFilterVerdict.rejectedMicroJitter,
-        isMoving: effectiveSpeed >= autoPauseSpeedThresholdMps,
+        isMoving: false,
         effectiveSpeedMps: effectiveSpeed,
-        nextLowSpeedSinceEpochMs: nextLowSpeedMs,
       );
     }
 
@@ -203,7 +184,6 @@ class GpsFilter {
       addedDistanceMeters: distM,
       isMoving: true,
       effectiveSpeedMps: effectiveSpeed,
-      nextLowSpeedSinceEpochMs: null,
     );
   }
 

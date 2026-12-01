@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../database/database.dart';
 import '../../workouts/theme/training_theme.dart';
 import '../data/run_repository.dart';
@@ -43,11 +44,16 @@ class RunHistoryAndAnalyticsScreen extends ConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.directions_run,
-                        size: 52, color: TrainingTheme.textMuted),
+                    Icon(
+                      Icons.directions_run,
+                      size: 52,
+                      color: TrainingTheme.textMuted,
+                    ),
                     SizedBox(height: 12),
-                    Text('No GPS activities recorded yet',
-                        style: TrainingTheme.cardTitle),
+                    Text(
+                      'No GPS activities recorded yet',
+                      style: TrainingTheme.cardTitle,
+                    ),
                     SizedBox(height: 6),
                     Text(
                       'Complete an outdoor Run, Walk, or Cycle with valid GPS movement to see distance trends and route maps.',
@@ -60,8 +66,10 @@ class RunHistoryAndAnalyticsScreen extends ConsumerWidget {
             );
           }
 
-          final totalDistKm =
-              runs.fold<double>(0.0, (acc, r) => acc + r.distanceM / 1000.0);
+          final totalDistKm = runs.fold<double>(
+            0.0,
+            (acc, r) => acc + r.distanceM / 1000.0,
+          );
           final totalSec = runs.fold<int>(0, (acc, r) => acc + r.durationSec);
           final avgPace = GpsFilter.formatPacePerKm(
             distanceMeters: totalDistKm * 1000.0,
@@ -72,12 +80,16 @@ class RunHistoryAndAnalyticsScreen extends ConsumerWidget {
           final today = DateTime(now.year, now.month, now.day);
           final dailyKm = List.generate(7, (idx) {
             final day = today.subtract(Duration(days: 6 - idx));
-            final km = runs.where((w) {
-              final dt = DateTime.fromMillisecondsSinceEpoch(w.startEpochMs);
-              return dt.year == day.year &&
-                  dt.month == day.month &&
-                  dt.day == day.day;
-            }).fold<double>(0.0, (acc, w) => acc + w.distanceM / 1000.0);
+            final km = runs
+                .where((w) {
+                  final dt = DateTime.fromMillisecondsSinceEpoch(
+                    w.startEpochMs,
+                  );
+                  return dt.year == day.year &&
+                      dt.month == day.month &&
+                      dt.day == day.day;
+                })
+                .fold<double>(0.0, (acc, w) => acc + w.distanceM / 1000.0);
             return MapEntry(day, km);
           });
           final maxKm = dailyKm.fold<double>(
@@ -116,8 +128,10 @@ class RunHistoryAndAnalyticsScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 20),
-              const Text('7-DAY DISTANCE (KM)',
-                  style: TrainingTheme.sectionTitle),
+              const Text(
+                '7-DAY DISTANCE (KM)',
+                style: TrainingTheme.sectionTitle,
+              ),
               const SizedBox(height: 10),
               Container(
                 height: 185,
@@ -190,8 +204,10 @@ class RunHistoryAndAnalyticsScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 22),
-              const Text('RECORDED GPS ACTIVITIES',
-                  style: TrainingTheme.sectionTitle),
+              const Text(
+                'RECORDED GPS ACTIVITIES',
+                style: TrainingTheme.sectionTitle,
+              ),
               const SizedBox(height: 10),
               ...runs.map((w) => _RunHistoryTile(workout: w)),
             ],
@@ -283,10 +299,7 @@ class _RunHistoryTile extends ConsumerWidget {
                   ),
                   Row(
                     children: [
-                      Text(
-                        '$dur • $pace/km',
-                        style: TrainingTheme.metaLabel,
-                      ),
+                      Text('$dur • $pace/km', style: TrainingTheme.metaLabel),
                       const SizedBox(width: 8),
                       IconButton(
                         tooltip: 'Delete Activity',
@@ -383,8 +396,10 @@ class RunDetailScreen extends ConsumerWidget {
               children: [
                 Text(
                   '$km KM',
-                  style: TrainingTheme.displayHero
-                      .copyWith(color: TrainingTheme.lime, fontSize: 34),
+                  style: TrainingTheme.displayHero.copyWith(
+                    color: TrainingTheme.lime,
+                    fontSize: 34,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(

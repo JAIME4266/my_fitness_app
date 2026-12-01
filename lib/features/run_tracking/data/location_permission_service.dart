@@ -52,7 +52,8 @@ class GeolocatorGpsService implements GpsLocationService {
 
   @override
   Stream<Position> getPositionStream() {
-    final LocationSettings settings = defaultTargetPlatform == TargetPlatform.android
+    final LocationSettings settings =
+        defaultTargetPlatform == TargetPlatform.android
         ? AndroidSettings(
             accuracy: LocationAccuracy.bestForNavigation,
             distanceFilter: 2,

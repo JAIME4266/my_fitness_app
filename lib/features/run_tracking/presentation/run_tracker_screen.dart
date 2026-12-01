@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+
 import '../../workouts/theme/training_theme.dart';
 import '../data/location_permission_service.dart';
 import '../domain/gps_filter.dart';
+import '../domain/run_metrics_engine.dart';
 import '../domain/run_tracker_notifier.dart';
 import 'route_map_widget.dart';
 import 'run_history_and_analytics_screen.dart';
@@ -27,11 +29,8 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
     final notifier = ref.read(runTrackerProvider.notifier);
 
     final km = (state.distanceM / 1000.0).toStringAsFixed(2);
-    final currentPace = GpsFilter.formatPaceFromSpeedMps(state.currentSpeedMps);
-    final avgPace = GpsFilter.formatPacePerKm(
-      distanceMeters: state.distanceM,
-      durationSeconds: state.movingSeconds,
-    );
+    final currentPace = RunMetricsEngine.formatPace(state.currentPaceSecPerKm);
+    final avgPace = RunMetricsEngine.formatPace(state.averagePaceSecPerKm);
     final movingDur = GpsFilter.formatDuration(state.movingSeconds);
     final elapsedDur = GpsFilter.formatDuration(state.elapsedSeconds);
 
@@ -129,8 +128,8 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
                 icon: Icons.location_off,
                 color: TrainingTheme.recoveryAccent,
                 message: state.statusMessage,
-                actionLabel: state.permissionIssue ==
-                        LocationReadiness.gpsDisabled
+                actionLabel:
+                    state.permissionIssue == LocationReadiness.gpsDisabled
                     ? 'Location Settings'
                     : 'App Settings',
                 onAction: state.permissionIssue == LocationReadiness.gpsDisabled
@@ -176,9 +175,7 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
               decoration: const BoxDecoration(
                 color: TrainingTheme.surface,
-                border: Border(
-                  top: BorderSide(color: TrainingTheme.border),
-                ),
+                border: Border(top: BorderSide(color: TrainingTheme.border)),
               ),
               child: state.phase == RunPhase.saved
                   ? _buildSavedPanel(context, state, km, movingDur, notifier)
@@ -220,11 +217,17 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
                                 ),
                                 items: const [
                                   DropdownMenuItem(
-                                      value: 'Run', child: Text('Run')),
+                                    value: 'Run',
+                                    child: Text('Run'),
+                                  ),
                                   DropdownMenuItem(
-                                      value: 'Walk', child: Text('Walk')),
+                                    value: 'Walk',
+                                    child: Text('Walk'),
+                                  ),
                                   DropdownMenuItem(
-                                      value: 'Cycle', child: Text('Cycle')),
+                                    value: 'Cycle',
+                                    child: Text('Cycle'),
+                                  ),
                                 ],
                                 onChanged: (v) {
                                   if (v != null) notifier.setSportType(v);
@@ -233,7 +236,9 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
                             else
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
                                 decoration: BoxDecoration(
                                   color: TrainingTheme.limeMuted,
                                   borderRadius: BorderRadius.circular(6),
@@ -272,10 +277,7 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
                         Row(
                           children: [
                             Expanded(
-                              child: _statCell(
-                                currentPace,
-                                'CURRENT PACE /KM',
-                              ),
+                              child: _statCell(currentPace, 'CURRENT PACE /KM'),
                             ),
                             Container(
                               width: 1,
@@ -283,10 +285,7 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
                               color: TrainingTheme.border,
                             ),
                             Expanded(
-                              child: _statCell(
-                                movingDur,
-                                'DURATION (MOVING)',
-                              ),
+                              child: _statCell(movingDur, 'DURATION (MOVING)'),
                             ),
                           ],
                         ),
@@ -375,14 +374,23 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
           childAspectRatio: 1.65,
           children: [
             _panelTile('DISTANCE', '$km km', TrainingTheme.lime),
-            _panelTile('CURRENT PACE', '$currentPace /km',
-                TrainingTheme.textPrimary),
-            _panelTile('AVERAGE PACE', '$avgPace /km',
-                TrainingTheme.textPrimary),
+            _panelTile(
+              'CURRENT PACE',
+              '$currentPace /km',
+              TrainingTheme.textPrimary,
+            ),
+            _panelTile(
+              'AVERAGE PACE',
+              '$avgPace /km',
+              TrainingTheme.textPrimary,
+            ),
             _panelTile('MOVING TIME', movingDur, TrainingTheme.enduranceAccent),
             _panelTile('ELAPSED TIME', elapsedDur, TrainingTheme.textSecondary),
-            _panelTile('CALORIES', '${state.caloriesKcal.round()} kcal',
-                TrainingTheme.recoveryAccent),
+            _panelTile(
+              'CALORIES',
+              '${state.caloriesKcal.round()} kcal',
+              TrainingTheme.recoveryAccent,
+            ),
             _panelTile(
               'GPS ACCURACY',
               state.lastAccuracyMeters != null
@@ -390,8 +398,11 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
                   : 'Unavailable',
               TrainingTheme.mobilityAccent,
             ),
-            _panelTile('ACCEPTED PTS', '${state.points.length}',
-                TrainingTheme.textPrimary),
+            _panelTile(
+              'ACCEPTED PTS',
+              '${state.points.length}',
+              TrainingTheme.textPrimary,
+            ),
           ],
         ),
       ],
@@ -525,9 +536,7 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
               ? null
               : (isManualPaused ? notifier.resumeManual : notifier.pauseManual),
           child: Text(
-            isFinishing
-                ? 'SAVING...'
-                : (isManualPaused ? 'RESUME' : 'PAUSE'),
+            isFinishing ? 'SAVING...' : (isManualPaused ? 'RESUME' : 'PAUSE'),
             style: const TextStyle(
               fontWeight: FontWeight.w900,
               fontSize: 13.5,
@@ -737,7 +746,6 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
     switch (p) {
       case RunPhase.active:
         return TrainingTheme.lime;
-      case RunPhase.autoPaused:
       case RunPhase.manuallyPaused:
       case RunPhase.signalLost:
         return TrainingTheme.recoveryAccent;
@@ -756,8 +764,6 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
         return 'RUN ACTIVE';
       case RunPhase.manuallyPaused:
         return 'PAUSED';
-      case RunPhase.autoPaused:
-        return 'AUTO-PAUSED';
       case RunPhase.signalLost:
         return 'SIGNAL LOST';
       case RunPhase.finishing:

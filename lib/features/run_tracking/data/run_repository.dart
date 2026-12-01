@@ -1,7 +1,9 @@
 import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../database/database.dart';
 import '../../../database/fitness_repository.dart';
 import '../../nutrition/data/nutrition_repository.dart';
@@ -40,13 +42,13 @@ class RunDraftCheckpoint {
   });
 
   Map<String, dynamic> toJson() => {
-        'sportType': sportType,
-        'startEpochMs': startEpochMs,
-        'movingSeconds': movingSeconds,
-        'pausedSeconds': pausedSeconds,
-        'distanceM': distanceM,
-        'points': points.map((p) => p.toJson()).toList(),
-      };
+    'sportType': sportType,
+    'startEpochMs': startEpochMs,
+    'movingSeconds': movingSeconds,
+    'pausedSeconds': pausedSeconds,
+    'distanceM': distanceM,
+    'points': points.map((p) => p.toJson()).toList(),
+  };
 
   factory RunDraftCheckpoint.fromJson(Map<String, dynamic> json) =>
       RunDraftCheckpoint(
@@ -147,7 +149,8 @@ class RunRepository {
     required double caloriesKcal,
     required List<TrackedPoint> points,
   }) async {
-    final workoutId = deterministicWorkoutId ??
+    final workoutId =
+        deterministicWorkoutId ??
         'run_${startEpochMs}_${DateTime.now().microsecondsSinceEpoch}';
     final polylineJson = GpsFilter.encodePolyline(points);
 
@@ -190,8 +193,9 @@ class RunRepository {
         DailySummariesCompanion(
           date: Value(todayKey),
           steps: Value(existing?.steps ?? 0),
-          activeCalories:
-              Value((existing?.activeCalories ?? 0) + caloriesKcal.round()),
+          activeCalories: Value(
+            (existing?.activeCalories ?? 0) + caloriesKcal.round(),
+          ),
           consumedCalories: Value(existing?.consumedCalories ?? 0),
           targetCalories: Value(existing?.targetCalories ?? 2200),
           waterMl: Value(existing?.waterMl ?? 0),

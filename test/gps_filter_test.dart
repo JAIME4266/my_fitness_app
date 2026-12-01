@@ -13,42 +13,52 @@ void main() {
       expect(dist, closeTo(111.19, 1.0));
     });
 
-    test('Staged accuracy accepts 30m on initial lock, rejects >25m afterwards',
-        () {
-      const initialFix = TrackedPoint(
-        lat: 28.613900,
-        lng: 77.209000,
-        accuracyM: 30.0,
-        timestampEpochMs: 1000,
-      );
-      expect(
-        GpsFilter.evaluatePoint(previous: null, candidate: initialFix).verdict,
-        GpsFilterVerdict.accepted,
-      );
+    test(
+      'Staged accuracy accepts 30m on initial lock, rejects >25m afterwards',
+      () {
+        const initialFix = TrackedPoint(
+          lat: 28.613900,
+          lng: 77.209000,
+          accuracyM: 30.0,
+          timestampEpochMs: 1000,
+        );
+        expect(
+          GpsFilter.evaluatePoint(
+            previous: null,
+            candidate: initialFix,
+          ).verdict,
+          GpsFilterVerdict.accepted,
+        );
 
-      const weakInitial = TrackedPoint(
-        lat: 28.613900,
-        lng: 77.209000,
-        accuracyM: 42.0,
-        timestampEpochMs: 1000,
-      );
-      expect(
-        GpsFilter.evaluatePoint(previous: null, candidate: weakInitial).verdict,
-        GpsFilterVerdict.rejectedLowAccuracy,
-      );
+        const weakInitial = TrackedPoint(
+          lat: 28.613900,
+          lng: 77.209000,
+          accuracyM: 42.0,
+          timestampEpochMs: 1000,
+        );
+        expect(
+          GpsFilter.evaluatePoint(
+            previous: null,
+            candidate: weakInitial,
+          ).verdict,
+          GpsFilterVerdict.rejectedLowAccuracy,
+        );
 
-      const weakDuringRun = TrackedPoint(
-        lat: 28.614200,
-        lng: 77.209000,
-        accuracyM: 30.0,
-        timestampEpochMs: 5000,
-      );
-      expect(
-        GpsFilter.evaluatePoint(previous: initialFix, candidate: weakDuringRun)
-            .verdict,
-        GpsFilterVerdict.rejectedLowAccuracy,
-      );
-    });
+        const weakDuringRun = TrackedPoint(
+          lat: 28.614200,
+          lng: 77.209000,
+          accuracyM: 30.0,
+          timestampEpochMs: 5000,
+        );
+        expect(
+          GpsFilter.evaluatePoint(
+            previous: initialFix,
+            candidate: weakDuringRun,
+          ).verdict,
+          GpsFilterVerdict.rejectedLowAccuracy,
+        );
+      },
+    );
 
     test('Rejects micro-jitter (< 2.5m) and Run spikes (> 10.5 m/s)', () {
       const prev = TrackedPoint(
@@ -112,29 +122,26 @@ void main() {
       );
     });
 
-    test('Auto-pauses via derived speed when GPS speed is 0 & resumes cleanly',
-        () {
+    test('Filters stationary GPS noise without returning autoPaused', () {
       const prev = TrackedPoint(
         lat: 28.61390,
         lng: 77.20900,
         timestampEpochMs: 10000,
       );
       const stationary = TrackedPoint(
-        lat: 28.61392, // ~2.2m over 7s -> ~0.31 m/s derived
+        lat: 28.61392,
         lng: 77.20900,
         speedMps: 0.0,
         accuracyM: 5.0,
         timestampEpochMs: 17000,
       );
-      final pausedRes = GpsFilter.evaluatePoint(
+      final res = GpsFilter.evaluatePoint(
         previous: prev,
         candidate: stationary,
-        lowSpeedSinceEpochMs: 10000,
       );
-      expect(pausedRes.verdict, GpsFilterVerdict.autoPaused);
-      expect(pausedRes.isMoving, isFalse);
+      expect(res.verdict, GpsFilterVerdict.rejectedMicroJitter);
+      expect(res.isMoving, isFalse);
 
-      // Resume movement -> nextLowSpeedSinceEpochMs resets to null
       const resumed = TrackedPoint(
         lat: 28.61420,
         lng: 77.20900,
@@ -145,46 +152,48 @@ void main() {
       final resumeRes = GpsFilter.evaluatePoint(
         previous: prev,
         candidate: resumed,
-        lowSpeedSinceEpochMs: 10000,
       );
       expect(resumeRes.verdict, GpsFilterVerdict.accepted);
-      expect(resumeRes.nextLowSpeedSinceEpochMs, isNull);
+      expect(resumeRes.isMoving, isTrue);
     });
 
-    test('Manual pause segment break ignores pause-gap jump and splits polyline',
-        () {
-      const beforePause = TrackedPoint(
-        lat: 28.6139,
-        lng: 77.2090,
-        timestampEpochMs: 1000,
-      );
-      const afterResume = TrackedPoint(
-        lat: 28.6200, // far jump across pause gap
-        lng: 77.2150,
-        accuracyM: 5.0,
-        timestampEpochMs: 60000,
-        isSegmentBreak: true,
-      );
-      final res = GpsFilter.evaluatePoint(
-        previous: beforePause,
-        candidate: afterResume,
-        isSegmentStart: true,
-      );
-      expect(res.verdict, GpsFilterVerdict.accepted);
-      expect(res.addedDistanceMeters, 0.0);
+    test(
+      'Manual pause segment break ignores pause-gap jump and splits polyline',
+      () {
+        const beforePause = TrackedPoint(
+          lat: 28.6139,
+          lng: 77.2090,
+          timestampEpochMs: 1000,
+        );
+        const afterResume = TrackedPoint(
+          lat: 28.6200, // far jump across pause gap
+          lng: 77.2150,
+          accuracyM: 5.0,
+          timestampEpochMs: 60000,
+          isSegmentBreak: true,
+        );
+        final res = GpsFilter.evaluatePoint(
+          previous: beforePause,
+          candidate: afterResume,
+          isSegmentStart: true,
+        );
+        expect(res.verdict, GpsFilterVerdict.accepted);
+        expect(res.addedDistanceMeters, 0.0);
 
-      final segments = GpsFilter.splitSegments([beforePause, afterResume]);
-      expect(segments.length, 2);
-    });
+        final segments = GpsFilter.splitSegments([beforePause, afterResume]);
+        expect(segments.length, 2);
+      },
+    );
 
     test('Polyline encode/decode round-trips and pace formats cleanly', () {
       const pts = [
         TrackedPoint(lat: 28.6139, lng: 77.2090, timestampEpochMs: 1000),
         TrackedPoint(
-            lat: 28.6149,
-            lng: 77.2095,
-            timestampEpochMs: 30000,
-            isSegmentBreak: true),
+          lat: 28.6149,
+          lng: 77.2095,
+          timestampEpochMs: 30000,
+          isSegmentBreak: true,
+        ),
       ];
       final encoded = GpsFilter.encodePolyline(pts);
       final decoded = GpsFilter.decodePolyline(encoded);
