@@ -261,13 +261,30 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen>
                                   vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: TrainingTheme.limeMuted,
+                                  color:
+                                      state.isSignalLost ||
+                                          state.phase == RunPhase.manuallyPaused
+                                      ? TrainingTheme.recoveryAccent.withValues(
+                                          alpha: 0.16,
+                                        )
+                                      : TrainingTheme.limeMuted,
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
-                                  state.points.isEmpty ? 'WAIT GPS' : 'LIVE',
-                                  style: const TextStyle(
-                                    color: TrainingTheme.lime,
+                                  state.phase == RunPhase.manuallyPaused
+                                      ? 'STANDBY'
+                                      : (state.isSignalLost
+                                            ? 'GPS LOST'
+                                            : (state.points.isEmpty
+                                                  ? 'WAIT GPS'
+                                                  : 'LIVE')),
+                                  style: TextStyle(
+                                    color:
+                                        state.isSignalLost ||
+                                            state.phase ==
+                                                RunPhase.manuallyPaused
+                                        ? TrainingTheme.recoveryAccent
+                                        : TrainingTheme.lime,
                                     fontSize: 10,
                                     fontWeight: FontWeight.w900,
                                   ),
@@ -690,7 +707,10 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen>
                     ),
                   );
                 },
-                child: const Text('View History'),
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('View History', maxLines: 1),
+                ),
               ),
             ),
             const SizedBox(width: 8),
