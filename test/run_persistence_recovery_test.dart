@@ -468,5 +468,22 @@ void main() {
       expect(summary, isNotNull);
       expect(summary!.activeCalories, finalState.caloriesKcal.round());
     });
+
+    test('Cleans up empty 0-point/0-duration recording rows without prompting recovery', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final repo = RunRepository(db);
+
+      await repo.startRecordingSession(
+        workoutId: 'empty_aborted_run',
+        sportType: 'Run',
+        startEpochMs: 1700000000000,
+      );
+      expect((await db.getInterruptedRecordingWorkouts()).length, 1);
+
+      final loaded = await repo.loadInterruptedRun();
+      expect(loaded, isNull);
+      expect(await db.getInterruptedRecordingWorkouts(), isEmpty);
+    });
   });
 }

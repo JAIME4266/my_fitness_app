@@ -208,43 +208,44 @@ class RunRepository {
   /// to the legacy SharedPreferences checkpoint if present.
   Future<RunDraftCheckpoint?> loadInterruptedRun() async {
     final interrupted = await db.getInterruptedRecordingWorkouts();
-    if (interrupted.isNotEmpty) {
-      final row = interrupted.first;
+    for (final row in interrupted) {
       final dbPoints = await db.getRoutePointsForWorkout(row.id);
-      if (dbPoints.isNotEmpty || row.durationSec > 0 || row.elapsedSec > 0) {
-        final tracked = <TrackedPoint>[];
-        var maxSeg = 0;
-        for (var i = 0; i < dbPoints.length; i++) {
-          final rp = dbPoints[i];
-          if (rp.segmentIndex > maxSeg) maxSeg = rp.segmentIndex;
-          final isBreak =
-              i > 0 && rp.segmentIndex != dbPoints[i - 1].segmentIndex;
-          tracked.add(
-            TrackedPoint(
-              lat: rp.lat,
-              lng: rp.lng,
-              altitudeM: rp.altitudeM,
-              accuracyM: rp.accuracyM,
-              speedMps: rp.speedMps,
-              timestampEpochMs: rp.timestampEpochMs,
-              isSegmentBreak: isBreak,
-            ),
-          );
-        }
-        return RunDraftCheckpoint(
-          workoutId: row.id,
-          sportType: row.type,
-          startEpochMs: row.startEpochMs,
-          movingSeconds: row.durationSec,
-          elapsedSeconds: row.elapsedSec,
-          pausedSeconds: (row.elapsedSec - row.durationSec).clamp(0, 86400),
-          distanceM: row.distanceM,
-          currentSegmentIndex: maxSeg,
-          rejectedPointsCount: row.rejectedPointsCount,
-          outageCount: row.outageCount,
-          points: tracked,
+      if (dbPoints.isEmpty && row.durationSec == 0 && row.elapsedSec == 0) {
+        await db.deleteWorkoutWithRoutes(row.id);
+        continue;
+      }
+      final tracked = <TrackedPoint>[];
+      var maxSeg = 0;
+      for (var i = 0; i < dbPoints.length; i++) {
+        final rp = dbPoints[i];
+        if (rp.segmentIndex > maxSeg) maxSeg = rp.segmentIndex;
+        final isBreak =
+            i > 0 && rp.segmentIndex != dbPoints[i - 1].segmentIndex;
+        tracked.add(
+          TrackedPoint(
+            lat: rp.lat,
+            lng: rp.lng,
+            altitudeM: rp.altitudeM,
+            accuracyM: rp.accuracyM,
+            speedMps: rp.speedMps,
+            timestampEpochMs: rp.timestampEpochMs,
+            isSegmentBreak: isBreak,
+          ),
         );
       }
+      return RunDraftCheckpoint(
+        workoutId: row.id,
+        sportType: row.type,
+        startEpochMs: row.startEpochMs,
+        movingSeconds: row.durationSec,
+        elapsedSeconds: row.elapsedSec,
+        pausedSeconds: (row.elapsedSec - row.durationSec).clamp(0, 86400),
+        distanceM: row.distanceM,
+        currentSegmentIndex: maxSeg,
+        rejectedPointsCount: row.rejectedPointsCount,
+        outageCount: row.outageCount,
+        points: tracked,
+      );
     }
     return loadDraftCheckpoint();
   }
