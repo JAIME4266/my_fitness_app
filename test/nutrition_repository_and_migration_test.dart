@@ -26,26 +26,26 @@ void main() {
       await db.close();
     });
 
-    test('Seeds IFCT 2017 catalog & default metabolic profile idempotently',
-        () async {
-      await nutritionRepo.ensureSeeded();
-      await nutritionRepo.ensureSeeded();
-
-      final foods = await db.watchFoodCatalog().first;
-      expect(foods.length, greaterThanOrEqualTo(35));
-
-      final rice = await db.findFoodById('ifct_rice_white');
-      expect(rice, isNotNull);
-      expect(rice!.yieldFactor, 2.98);
-      expect(rice.hindiName, contains('Chawal'));
-
-      final profile = await nutritionRepo.getMetabolicProfile();
-      expect(profile.dailyCalorieGoal, greaterThan(1500));
-    });
-
     test(
-        'Logging, updating, and deleting meals updates DailySummaries.consumedCalories',
-        () async {
+      'Seeds IFCT 2017 catalog & default metabolic profile idempotently',
+      () async {
+        await nutritionRepo.ensureSeeded();
+        await nutritionRepo.ensureSeeded();
+
+        final foods = await db.watchFoodCatalog().first;
+        expect(foods.length, greaterThanOrEqualTo(35));
+
+        final rice = await db.findFoodById('ifct_rice_white');
+        expect(rice, isNotNull);
+        expect(rice!.yieldFactor, 2.98);
+        expect(rice.hindiName, contains('Chawal'));
+
+        final profile = await nutritionRepo.getMetabolicProfile();
+        expect(profile.dailyCalorieGoal, greaterThan(1500));
+      },
+    );
+
+    test('Logging, updating, and deleting meals updates DailySummaries.consumedCalories', () async {
       await nutritionRepo.ensureSeeded();
       final rice = (await db.findFoodById('ifct_rice_white'))!;
       final dal = (await db.findFoodById('ifct_moong_dal'))!;
@@ -73,8 +73,9 @@ void main() {
         extraOilTsp: 0.5,
       );
 
-      final totals =
-          await nutritionRepo.watchDailyNutritionTotals(DateTime.now()).first;
+      final totals = await nutritionRepo
+          .watchDailyNutritionTotals(DateTime.now())
+          .first;
       expect(totals.allMeals.length, 2);
       expect(totals.totalKcal, closeTo(374.5, 0.2));
 
@@ -85,8 +86,9 @@ void main() {
       expect(summary.consumedCalories, 375);
 
       // Update rice portion to 298g cooked -> 356 kcal
-      final riceMeal =
-          totals.allMeals.firstWhere((m) => m.foodId == 'ifct_rice_white');
+      final riceMeal = totals.allMeals.firstWhere(
+        (m) => m.foodId == 'ifct_rice_white',
+      );
       await nutritionRepo.updateMealPortion(
         existing: riceMeal,
         catalogFood: rice,
@@ -97,48 +99,57 @@ void main() {
       );
 
       final updatedSummary = await fitnessRepo.getTodaySummary();
-      expect(updatedSummary!.consumedCalories, 553); // 356 + 196.5 = 552.5 -> 553
+      expect(
+        updatedSummary!.consumedCalories,
+        553,
+      ); // 356 + 196.5 = 552.5 -> 553
 
       // Delete dal meal -> leaves 356 kcal
-      final dalMeal =
-          totals.allMeals.firstWhere((m) => m.foodId == 'ifct_moong_dal');
+      final dalMeal = totals.allMeals.firstWhere(
+        (m) => m.foodId == 'ifct_moong_dal',
+      );
       await nutritionRepo.deleteMealLog(dalMeal);
 
       final afterDelete = await fitnessRepo.getTodaySummary();
       expect(afterDelete!.consumedCalories, 356);
     });
 
-    test('Custom foods persist and search matches English & Hindi names',
-        () async {
-      await nutritionRepo.ensureSeeded();
-      await nutritionRepo.addCustomFood(
-        name: 'Homemade Besan Ladoo',
-        hindiName: 'Besan Ladoo',
-        defaultBasis: MeasurementBasis.raw,
-        yieldFactor: 1.0,
-        kcalPer100g: 460,
-        proteinPer100g: 9.5,
-        carbsPer100g: 52.0,
-        fatPer100g: 23.0,
-        defaultServingG: 40,
-      );
+    test(
+      'Custom foods persist and search matches English & Hindi names',
+      () async {
+        await nutritionRepo.ensureSeeded();
+        await nutritionRepo.addCustomFood(
+          name: 'Homemade Besan Ladoo',
+          hindiName: 'Besan Ladoo',
+          defaultBasis: MeasurementBasis.raw,
+          yieldFactor: 1.0,
+          kcalPer100g: 460,
+          proteinPer100g: 9.5,
+          carbsPer100g: 52.0,
+          fatPer100g: 23.0,
+          defaultServingG: 40,
+        );
 
-      final results =
-          await nutritionRepo.watchFoodCatalog(query: 'ladoo').first;
-      expect(results.length, 1);
-      expect(results.first.source, 'custom');
+        final results = await nutritionRepo
+            .watchFoodCatalog(query: 'ladoo')
+            .first;
+        expect(results.length, 1);
+        expect(results.first.source, 'custom');
 
-      final hindiResults =
-          await nutritionRepo.watchFoodCatalog(query: 'chawal').first;
-      expect(hindiResults.any((f) => f.id == 'ifct_rice_white'), isTrue);
-    });
+        final hindiResults = await nutritionRepo
+            .watchFoodCatalog(query: 'chawal')
+            .first;
+        expect(hindiResults.any((f) => f.id == 'ifct_rice_white'), isTrue);
+      },
+    );
 
-    test('v1 database upgrades cleanly to v2 preserving existing rows',
-        () async {
-      final migratedDb = AppDatabase(
-        NativeDatabase.memory(
-          setup: (rawDb) {
-            rawDb.execute('''
+    test(
+      'v1 database upgrades cleanly to v2 preserving existing rows',
+      () async {
+        final migratedDb = AppDatabase(
+          NativeDatabase.memory(
+            setup: (rawDb) {
+              rawDb.execute('''
               CREATE TABLE daily_summaries (
                 date TEXT NOT NULL PRIMARY KEY,
                 steps INTEGER NOT NULL DEFAULT 0,
@@ -149,7 +160,7 @@ void main() {
                 last_sync INTEGER NULL
               );
             ''');
-            rawDb.execute('''
+              rawDb.execute('''
               CREATE TABLE workouts (
                 id TEXT NOT NULL PRIMARY KEY,
                 type TEXT NOT NULL,
@@ -160,7 +171,7 @@ void main() {
                 polyline_json TEXT NULL
               );
             ''');
-            rawDb.execute('''
+              rawDb.execute('''
               CREATE TABLE meal_logs (
                 id TEXT NOT NULL PRIMARY KEY,
                 food_name TEXT NOT NULL,
@@ -173,38 +184,40 @@ void main() {
                 timestamp INTEGER NOT NULL
               );
             ''');
-            rawDb.execute('''
+              rawDb.execute('''
               INSERT INTO daily_summaries (date, steps, active_calories)
               VALUES ('2026-11-24', 7639, 306);
             ''');
-            rawDb.execute('''
+              rawDb.execute('''
               INSERT INTO meal_logs (id, food_name, meal_type, cooked_weight_g, calculated_kcal, protein_g, carbs_g, fat_g, timestamp)
               VALUES ('old_meal_1', 'Legacy Meal', 'Lunch', 200.0, 350.0, 15.0, 45.0, 10.0, 1732440000);
             ''');
-            rawDb.execute('PRAGMA user_version = 1;');
-          },
-        ),
-      );
-      addTearDown(() => migratedDb.close());
+              rawDb.execute('PRAGMA user_version = 1;');
+            },
+          ),
+        );
+        addTearDown(() => migratedDb.close());
 
-      final preservedSummary =
-          await migratedDb.getSummaryForDate('2026-11-24');
-      expect(preservedSummary, isNotNull);
-      expect(preservedSummary!.steps, 7639);
-      expect(preservedSummary.activeCalories, 306);
+        final preservedSummary = await migratedDb.getSummaryForDate(
+          '2026-11-24',
+        );
+        expect(preservedSummary, isNotNull);
+        expect(preservedSummary!.steps, 7639);
+        expect(preservedSummary.activeCalories, 306);
 
-      final repo = NutritionRepository(migratedDb);
-      await repo.ensureSeeded();
-      final catalog = await repo.watchFoodCatalog().first;
-      expect(catalog, isNotEmpty);
+        final repo = NutritionRepository(migratedDb);
+        await repo.ensureSeeded();
+        final catalog = await repo.watchFoodCatalog().first;
+        expect(catalog, isNotEmpty);
 
-      final preservedMeals = await migratedDb.getMealsBetween(
-        DateTime.fromMillisecondsSinceEpoch(1732400000 * 1000),
-        DateTime.fromMillisecondsSinceEpoch(1732500000 * 1000),
-      );
-      expect(preservedMeals.length, 1);
-      expect(preservedMeals.first.foodName, 'Legacy Meal');
-      expect(preservedMeals.first.basis, 'cooked');
-    });
+        final preservedMeals = await migratedDb.getMealsBetween(
+          DateTime.fromMillisecondsSinceEpoch(1732400000 * 1000),
+          DateTime.fromMillisecondsSinceEpoch(1732500000 * 1000),
+        );
+        expect(preservedMeals.length, 1);
+        expect(preservedMeals.first.foodName, 'Legacy Meal');
+        expect(preservedMeals.first.basis, 'cooked');
+      },
+    );
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,8 +12,7 @@ import 'package:my_fitness_app/features/nutrition/presentation/barcode_scanner_s
 
 void main() {
   group('Phase 8 Barcode Food Scanner', () {
-    test('OpenFoodFactsService parses product and preserves missing fields as null',
-        () async {
+    test('OpenFoodFactsService parses product and preserves missing fields as null', () async {
       String? capturedUserAgent;
       final client = MockClient((request) async {
         capturedUserAgent = request.headers['User-Agent'];
@@ -61,67 +61,67 @@ void main() {
     });
 
     testWidgets(
-        'BarcodeScannerScreen looks up barcode, shows Unavailable, and saves to diary',
-        (tester) async {
-      final db = AppDatabase(NativeDatabase.memory());
-      final repo = NutritionRepository(db);
-      final client = MockClient((_) async {
-        return http.Response(
-          jsonEncode({
-            'status': 1,
-            'product': {
-              'product_name': 'Roasted Makhana',
-              'brands': 'Farmley',
-              'serving_size': '30 g',
-              'serving_quantity': 30,
-              'nutriments': {
-                'energy-kcal_100g': 400,
-                'proteins_100g': 10.0,
+      'BarcodeScannerScreen looks up barcode, shows Unavailable, and saves to diary',
+      (tester) async {
+        final db = AppDatabase(NativeDatabase.memory());
+        final repo = NutritionRepository(db);
+        final client = MockClient((_) async {
+          return http.Response(
+            jsonEncode({
+              'status': 1,
+              'product': {
+                'product_name': 'Roasted Makhana',
+                'brands': 'Farmley',
+                'serving_size': '30 g',
+                'serving_quantity': 30,
+                'nutriments': {'energy-kcal_100g': 400, 'proteins_100g': 10.0},
               },
-            },
-          }),
-          200,
-        );
-      });
-      final service = OpenFoodFactsService(client: client);
+            }),
+            200,
+          );
+        });
+        final service = OpenFoodFactsService(client: client);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: BarcodeScannerScreen(
-            repository: repo,
-            service: service,
-            enableCamera: false,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BarcodeScannerScreen(
+              repository: repo,
+              service: service,
+              enableCamera: false,
+            ),
           ),
-        ),
-      );
+        );
 
-      await tester.enterText(find.byType(TextField).first, '8906000000001');
-      await tester.tap(find.text('Lookup'));
-      await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).first, '8906000000001');
+        await tester.tap(find.text('Lookup'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Roasted Makhana'), findsOneWidget);
-      expect(find.text('Unavailable'), findsWidgets);
+        expect(find.text('Roasted Makhana'), findsOneWidget);
+        expect(find.text('Unavailable'), findsWidgets);
 
-      await tester.scrollUntilVisible(
-        find.text('ADD TO FOOD DIARY'),
-        200.0,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(find.text('ADD TO FOOD DIARY'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('ADD TO FOOD DIARY'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+        await tester.scrollUntilVisible(
+          find.text('ADD TO FOOD DIARY'),
+          200.0,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(find.text('ADD TO FOOD DIARY'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('ADD TO FOOD DIARY'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
 
-      final meals = await tester.runAsync(() => db.select(db.mealLogs).get());
-      expect(
-        meals!.any((m) => m.foodName.contains('Roasted Makhana') && !m.isEstimate),
-        isTrue,
-      );
+        final meals = await tester.runAsync(() => db.select(db.mealLogs).get());
+        expect(
+          meals!.any(
+            (m) => m.foodName.contains('Roasted Makhana') && !m.isEstimate,
+          ),
+          isTrue,
+        );
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 10));
-      await db.close();
-    });
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 10));
+        await db.close();
+      },
+    );
   });
 }
