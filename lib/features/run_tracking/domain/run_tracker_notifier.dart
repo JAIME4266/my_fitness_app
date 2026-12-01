@@ -394,6 +394,17 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
   void onPositionUpdate(Position pos, {int? nowOverrideMs}) {
     if (!state.isSessionOpen || state.phase == RunPhase.finishing) return;
 
+    if (!GpsFilter.isValidCoordinate(
+      lat: pos.latitude,
+      lng: pos.longitude,
+      accuracyM: pos.accuracy,
+    )) {
+      state = state.copyWith(
+        rejectedPointsCount: state.rejectedPointsCount + 1,
+      );
+      return;
+    }
+
     final nowMs = nowOverrideMs ?? DateTime.now().millisecondsSinceEpoch;
     final signal = _classifySignal(pos.accuracy);
     final rawPoint = TrackedPoint(

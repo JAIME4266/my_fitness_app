@@ -1,6 +1,22 @@
 import '../../nutrition/domain/nutrition_calculator.dart';
 import 'gps_filter.dart';
 
+class RunSplit {
+  final int splitNumber;
+  final double distanceMeters;
+  final int durationSeconds;
+  final int? paceSecPerKm;
+  final bool isPartial;
+
+  const RunSplit({
+    required this.splitNumber,
+    required this.distanceMeters,
+    required this.durationSeconds,
+    required this.paceSecPerKm,
+    required this.isPartial,
+  });
+}
+
 /// Pure, deterministic metrics engine for Running sessions.
 /// Uses wall-clock timestamps as the single source of truth.
 class RunMetricsEngine {
@@ -130,5 +146,100 @@ class RunMetricsEngine {
       weightKg: weightKg,
       durationMinutes: activeSeconds / 60.0,
     );
+  }
+
+  /// Computes kilometre splits across contiguous route segments (never
+  /// counting pause or outage gaps). Handles runs shorter than 1 km and
+  /// partial final kilometre splits cleanly.
+  static List<RunSplit> computeKilometreSplits(
+    List<TrackedPoint> points, {
+    double splitDistanceMeters = 1000.0,
+  }) {
+    if (points.length < 2 || splitDistanceMeters <= 0) return const [];
+
+    final segments = GpsFilter.splitSegments(points);
+    final splits = <RunSplit>[];
+    var splitNumber = 1;
+    var accDistM = 0.0;
+    var accTimeMs = 0;
+
+    for (final seg in segments) {
+      if (seg.length < 2) continue;
+      for (var i = 1; i < seg.length; i++) {
+        final prev = seg[i - 1];
+        final curr = seg[i];
+        var stepDistM = GpsFilter.haversineDistanceMeters(
+          prev.lat,
+          prev.lng,
+          curr.lat,
+          curr.lng,
+        );
+        var stepTimeMs = curr.timestampEpochMs - prev.timestampEpochMs;
+        if (stepTimeMs < 0) stepTimeMs = 0;
+        if (stepDistM <= 0) {
+          accTimeMs += stepTimeMs;
+          continue;
+        }
+
+        while (accDistM + stepDistM >= splitDistanceMeters) {
+          final neededDistM = splitDistanceMeters - accDistM;
+          final fraction = (neededDistM / stepDistM).clamp(0.0, 1.0);
+          final consumedTimeMs = (stepTimeMs * fraction).round();
+          final splitTimeSec = ((accTimeMs + consumedTimeMs) / 1000.0).round();
+
+          splits.add(
+            RunSplit(
+              splitNumber: splitNumber++,
+              distanceMeters: splitDistanceMeters,
+              durationSeconds: splitTimeSec,
+              paceSecPerKm: computeAveragePaceSecPerKm(
+                distanceMeters: splitDistanceMeters,
+                activeSeconds: splitTimeSec,
+              ),
+              isPartial: false,
+            ),
+          );
+
+          stepDistM -= neededDistM;
+          stepTimeMs -= consumedTimeMs;
+          accDistM = 0.0;
+          accTimeMs = 0;
+        }
+
+        accDistM += stepDistM;
+        accTimeMs += stepTimeMs;
+      }
+    }
+
+    if (accDistM >= 10.0) {
+      final partialSec = (accTimeMs / 1000.0).round();
+      splits.add(
+        RunSplit(
+          splitNumber: splitNumber,
+          distanceMeters: accDistM,
+          durationSeconds: partialSec,
+          paceSecPerKm: computeAveragePaceSecPerKm(
+            distanceMeters: accDistM,
+            activeSeconds: partialSec,
+          ),
+          isPartial: true,
+        ),
+      );
+    }
+
+    return splits;
+  }
+
+  /// Returns the fastest reliable pace (minimum sec/km) across full splits,
+  /// or null if no full kilometre split exists (to avoid misleading short-burst paces).
+  static int? computeFastestSplitPaceSecPerKm(List<RunSplit> splits) {
+    int? best;
+    for (final s in splits) {
+      if (s.isPartial || s.paceSecPerKm == null) continue;
+      if (best == null || s.paceSecPerKm! < best) {
+        best = s.paceSecPerKm;
+      }
+    }
+    return best;
   }
 }

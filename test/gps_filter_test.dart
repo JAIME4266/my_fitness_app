@@ -207,5 +207,41 @@ void main() {
       );
       expect(GpsFilter.formatDuration(1960), '32:40');
     });
+
+    test('Rejects invalid coordinates (NaN, out-of-range, (0,0), negative accuracy)', () {
+      expect(
+        GpsFilter.evaluatePoint(
+          previous: null,
+          candidate: const TrackedPoint(
+            lat: double.nan,
+            lng: 77.2,
+            timestampEpochMs: 1000,
+          ),
+        ).verdict,
+        GpsFilterVerdict.rejectedLowAccuracy,
+      );
+      expect(
+        GpsFilter.evaluatePoint(
+          previous: null,
+          candidate: const TrackedPoint(
+            lat: 95.0,
+            lng: 77.2,
+            timestampEpochMs: 1000,
+          ),
+        ).verdict,
+        GpsFilterVerdict.rejectedLowAccuracy,
+      );
+      expect(
+        GpsFilter.evaluatePoint(
+          previous: null,
+          candidate: const TrackedPoint(
+            lat: 0.0,
+            lng: 0.0,
+            timestampEpochMs: 1000,
+          ),
+        ).verdict,
+        GpsFilterVerdict.rejectedLowAccuracy,
+      );
+    });
   });
 }

@@ -108,6 +108,18 @@ class GpsFilter {
     return earthRadiusM * c;
   }
 
+  static bool isValidCoordinate({
+    required double lat,
+    required double lng,
+    double accuracyM = 0.0,
+  }) {
+    if (!lat.isFinite || !lng.isFinite || !accuracyM.isFinite) return false;
+    if (lat < -90.0 || lat > 90.0 || lng < -180.0 || lng > 180.0) return false;
+    if (lat == 0.0 && lng == 0.0) return false;
+    if (accuracyM < 0.0) return false;
+    return true;
+  }
+
   /// Evaluates a candidate GPS fix against [previous].
   ///
   /// - Uses a 35m staged threshold for initial lock (`previous == null`) and 25m afterwards.
@@ -121,6 +133,17 @@ class GpsFilter {
     String sportType = 'Run',
     bool isSegmentStart = false,
   }) {
+    if (!isValidCoordinate(
+      lat: candidate.lat,
+      lng: candidate.lng,
+      accuracyM: candidate.accuracyM,
+    )) {
+      return const GpsFilterResult(
+        verdict: GpsFilterVerdict.rejectedLowAccuracy,
+        isMoving: false,
+      );
+    }
+
     final accuracyLimit = previous == null
         ? initialAcquisitionMaxAccuracyMeters
         : maxAccuracyMeters;

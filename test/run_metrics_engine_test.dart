@@ -213,5 +213,47 @@ void main() {
       expect(state.isSignalLost, isFalse);
       expect(state.currentSegmentIndex, 1);
     });
+
+    test('Kilometre splits handle >1km + partial final split, <1km runs, and segment breaks', () {
+      // ~0.009 deg latitude is ~1000.7m
+      const pts = [
+        TrackedPoint(lat: 28.6000, lng: 77.2090, timestampEpochMs: 0),
+        TrackedPoint(lat: 28.6090, lng: 77.2090, timestampEpochMs: 300000),
+        // Segment break across manual pause: must NOT add gap distance or time
+        TrackedPoint(
+          lat: 28.6200,
+          lng: 77.2090,
+          timestampEpochMs: 600000,
+          isSegmentBreak: true,
+        ),
+        TrackedPoint(lat: 28.6245, lng: 77.2090, timestampEpochMs: 750000),
+      ];
+      final splits = RunMetricsEngine.computeKilometreSplits(pts);
+      expect(splits.length, 2);
+      expect(splits[0].splitNumber, 1);
+      expect(splits[0].isPartial, isFalse);
+      expect(splits[0].distanceMeters, closeTo(1000.0, 0.1));
+      expect(splits[0].durationSeconds, 300);
+      expect(splits[1].splitNumber, 2);
+      expect(splits[1].isPartial, isTrue);
+      expect(splits[1].distanceMeters, closeTo(500.0, 10.0));
+      expect(
+        RunMetricsEngine.computeFastestSplitPaceSecPerKm(splits),
+        splits[0].paceSecPerKm,
+      );
+
+      // Run shorter than 1 km -> 1 partial split, fastest full split is null
+      const shortRun = [
+        TrackedPoint(lat: 28.6000, lng: 77.2090, timestampEpochMs: 0),
+        TrackedPoint(lat: 28.6030, lng: 77.2090, timestampEpochMs: 100000),
+      ];
+      final shortSplits = RunMetricsEngine.computeKilometreSplits(shortRun);
+      expect(shortSplits.length, 1);
+      expect(shortSplits.first.isPartial, isTrue);
+      expect(
+        RunMetricsEngine.computeFastestSplitPaceSecPerKm(shortSplits),
+        isNull,
+      );
+    });
   });
 }
