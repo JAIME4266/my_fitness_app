@@ -22,6 +22,9 @@ class _FakeGpsService implements GpsLocationService {
       LocationReadiness.ready;
 
   @override
+  Future<bool> isNotificationPermissionGranted() async => true;
+
+  @override
   Stream<Position> getPositionStream() => controller.stream;
 
   @override

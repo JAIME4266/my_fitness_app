@@ -12,6 +12,7 @@ enum LocationReadiness {
 /// Abstracts Geolocator + Android notification permission so tests can mock hardware cleanly.
 abstract class GpsLocationService {
   Future<LocationReadiness> ensurePermissions();
+  Future<bool> isNotificationPermissionGranted() async => true;
   Future<void> openAppSettings();
   Future<void> openLocationSettings();
   Stream<Position> getPositionStream();
@@ -45,6 +46,12 @@ class GeolocatorGpsService implements GpsLocationService {
   }
 
   @override
+  Future<bool> isNotificationPermissionGranted() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return true;
+    return (await Permission.notification.status).isGranted;
+  }
+
+  @override
   Future<void> openAppSettings() => Geolocator.openAppSettings();
 
   @override
@@ -61,7 +68,9 @@ class GeolocatorGpsService implements GpsLocationService {
             foregroundNotificationConfig: const ForegroundNotificationConfig(
               notificationTitle: 'Jaime GPS Run Active',
               notificationText: 'Recording GPS route & pace in background',
+              notificationChannelName: 'GPS Run Tracking',
               enableWakeLock: true,
+              setOngoing: true,
             ),
           )
         : const LocationSettings(

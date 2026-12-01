@@ -20,8 +20,28 @@ class RunTrackerScreen extends ConsumerStatefulWidget {
   ConsumerState<RunTrackerScreen> createState() => _RunTrackerScreenState();
 }
 
-class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen> {
+class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen>
+    with WidgetsBindingObserver {
   int _activeTab = 0; // 0 = MAP TRACK, 1 = DATA PANEL
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(runTrackerProvider.notifier).onAppResumed();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

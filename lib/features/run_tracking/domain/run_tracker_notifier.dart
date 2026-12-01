@@ -168,6 +168,8 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
   bool _needsSegmentBreak = false;
   TrackedPoint? _recoveryAnchor;
   String? _activeWorkoutId;
+  bool _isStarting = false;
+  bool _isSubscribing = false;
   bool _isFinishingLock = false;
   bool _disposed = false;
 
@@ -247,60 +249,92 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
   }
 
   Future<void> startRun({int? nowOverrideMs}) async {
-    if (state.isSessionOpen) return;
-
-    final locService = ref.read(gpsLocationServiceProvider);
-    final readiness = await locService.ensurePermissions();
-    if (readiness != LocationReadiness.ready) {
-      state = state.copyWith(
-        phase: RunPhase.permissionIssue,
-        permissionIssue: readiness,
-        statusMessage: _permissionMessage(readiness),
-      );
-      return;
-    }
-
-    final nowMs = nowOverrideMs ?? DateTime.now().millisecondsSinceEpoch;
-    _activeWorkoutId = 'gps_$nowMs';
-    _sessionStartWallMs = nowMs;
-    _accumulatedManualPausedMs = 0;
-    _currentManualPauseStartWallMs = null;
-    _lastValidFixWallMs = nowMs;
-    _needsSegmentBreak = false;
-    _recoveryAnchor = null;
-    _isFinishingLock = false;
-
-    state = RunTrackerState(
-      phase: RunPhase.acquiringGps,
-      sportType: state.sportType,
-      statusMessage: 'Acquiring GPS lock...',
-      startEpochMs: nowMs,
-      signalStrength: GpsSignalStrength.unavailable,
-    );
+    if (state.isSessionOpen || _isStarting) return;
+    _isStarting = true;
 
     try {
-      await ref
-          .read(runRepositoryProvider)
-          .startRecordingSession(
-            workoutId: _activeWorkoutId!,
-            sportType: state.sportType,
-            startEpochMs: nowMs,
-          );
-    } catch (_) {}
+      final locService = ref.read(gpsLocationServiceProvider);
+      final readiness = await locService.ensurePermissions();
+      if (_disposed) return;
+      if (readiness != LocationReadiness.ready) {
+        state = state.copyWith(
+          phase: RunPhase.permissionIssue,
+          permissionIssue: readiness,
+          statusMessage: _permissionMessage(readiness),
+        );
+        return;
+      }
 
-    _startTicker();
-    await _subscribeToGpsStream(locService);
+      final nowMs = nowOverrideMs ?? DateTime.now().millisecondsSinceEpoch;
+      _activeWorkoutId = 'gps_$nowMs';
+      _sessionStartWallMs = nowMs;
+      _accumulatedManualPausedMs = 0;
+      _currentManualPauseStartWallMs = null;
+      _lastValidFixWallMs = nowMs;
+      _needsSegmentBreak = false;
+      _recoveryAnchor = null;
+      _isFinishingLock = false;
+
+      state = RunTrackerState(
+        phase: RunPhase.acquiringGps,
+        sportType: state.sportType,
+        statusMessage: 'Acquiring GPS lock...',
+        startEpochMs: nowMs,
+        signalStrength: GpsSignalStrength.unavailable,
+      );
+
+      try {
+        await ref
+            .read(runRepositoryProvider)
+            .startRecordingSession(
+              workoutId: _activeWorkoutId!,
+              sportType: state.sportType,
+              startEpochMs: nowMs,
+            );
+      } catch (_) {}
+      if (_disposed) return;
+
+      _startTicker();
+      await _subscribeToGpsStream(locService);
+    } finally {
+      _isStarting = false;
+    }
+  }
+
+  /// Called when the app returns to foreground (e.g., screen unlock or app switch)
+  /// to immediately resync wall-clock timers and ensure GPS/ticker listeners stay active.
+  Future<void> onAppResumed({int? nowOverrideMs}) async {
+    if (_disposed ||
+        !state.isSessionOpen ||
+        state.phase == RunPhase.finishing) {
+      return;
+    }
+    tickAt(nowOverrideMs ?? DateTime.now().millisecondsSinceEpoch);
+    if (_wallClockTicker == null) {
+      _startTicker();
+    }
+    if (_posSub == null) {
+      await _subscribeToGpsStream(ref.read(gpsLocationServiceProvider));
+    }
   }
 
   Future<void> _subscribeToGpsStream(GpsLocationService locService) async {
-    await _posSub?.cancel();
-    _posSub = locService.getPositionStream().listen(
-      onPositionUpdate,
-      onError: (e) {
-        if (!state.isSessionOpen) return;
-        markSignalLost('GPS stream interrupted: $e');
-      },
-    );
+    if (_isSubscribing || _disposed) return;
+    _isSubscribing = true;
+    try {
+      await _posSub?.cancel();
+      _posSub = null;
+      if (_disposed) return;
+      _posSub = locService.getPositionStream().listen(
+        onPositionUpdate,
+        onError: (e) {
+          if (_disposed || !state.isSessionOpen) return;
+          markSignalLost('GPS stream interrupted: $e');
+        },
+      );
+    } finally {
+      _isSubscribing = false;
+    }
   }
 
   void _startTicker() {

@@ -21,6 +21,9 @@ class _TestGpsService implements GpsLocationService {
       LocationReadiness.ready;
 
   @override
+  Future<bool> isNotificationPermissionGranted() async => true;
+
+  @override
   Stream<Position> getPositionStream() => controller.stream;
 
   @override
@@ -255,5 +258,58 @@ void main() {
         isNull,
       );
     });
+
+    test('onAppResumed resyncs wall-clock timers without creating duplicate GPS streams', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final fakeGps = _TestGpsService();
+      var streamCalls = 0;
+      final countingGps = _CountingGpsService(
+        fakeGps,
+        onStream: () => streamCalls++,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          gpsLocationServiceProvider.overrideWithValue(countingGps),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(runTrackerProvider.notifier);
+      final t0 = 1700000000000;
+      await notifier.startRun(nowOverrideMs: t0);
+      expect(streamCalls, 1);
+
+      await notifier.onAppResumed(nowOverrideMs: t0 + 45000);
+      final state = container.read(runTrackerProvider);
+      expect(state.elapsedSeconds, 45);
+      expect(state.movingSeconds, 45);
+      expect(streamCalls, 1);
+    });
   });
+}
+
+class _CountingGpsService implements GpsLocationService {
+  final _TestGpsService inner;
+  final void Function() onStream;
+  _CountingGpsService(this.inner, {required this.onStream});
+
+  @override
+  Future<LocationReadiness> ensurePermissions() => inner.ensurePermissions();
+
+  @override
+  Future<bool> isNotificationPermissionGranted() async => true;
+
+  @override
+  Future<void> openAppSettings() => inner.openAppSettings();
+
+  @override
+  Future<void> openLocationSettings() => inner.openLocationSettings();
+
+  @override
+  Stream<Position> getPositionStream() {
+    onStream();
+    return inner.getPositionStream();
+  }
 }
