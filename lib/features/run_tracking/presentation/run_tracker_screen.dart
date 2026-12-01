@@ -10,6 +10,7 @@ import '../domain/run_metrics_engine.dart';
 import '../domain/run_tracker_notifier.dart';
 import 'route_map_widget.dart';
 import 'run_history_and_analytics_screen.dart';
+import 'run_summary_view.dart';
 
 class RunTrackerScreen extends ConsumerStatefulWidget {
   final TileProvider? tileProvider;
@@ -612,6 +613,17 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen>
     String movingDur,
     RunTrackerNotifier notifier,
   ) {
+    final splits = RunMetricsEngine.computeKilometreSplits(state.points);
+    final fastest = RunMetricsEngine.formatPace(
+      RunMetricsEngine.computeFastestSplitPaceSecPerKm(splits),
+    );
+    final avgPace = RunMetricsEngine.formatPace(state.averagePaceSecPerKm);
+    final elapsedDur = GpsFilter.formatDuration(state.elapsedSeconds);
+    final avgAcc = state.points.isEmpty
+        ? null
+        : state.points.fold<double>(0.0, (s, p) => s + p.accuracyM) /
+              state.points.length;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -623,12 +635,48 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen>
         ),
         const SizedBox(height: 4),
         Text(
-          'Moving time $movingDur • ${state.caloriesKcal.round()} kcal',
+          'Active $movingDur • Elapsed $elapsedDur • Avg $avgPace/km'
+          '${fastest != '--:--' ? ' • Best $fastest/km' : ''} • ${state.caloriesKcal.round()} kcal',
+          textAlign: TextAlign.center,
           style: TrainingTheme.metaLabel,
         ),
         const SizedBox(height: 12),
         Row(
           children: [
+            Expanded(
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: TrainingTheme.textPrimary,
+                  side: const BorderSide(color: TrainingTheme.border),
+                ),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => RunSummaryScreen(
+                        tileProvider: widget.tileProvider,
+                        data: RunSummaryData(
+                          workoutId: state.savedWorkoutId,
+                          sportType: state.sportType,
+                          startEpochMs: state.startEpochMs,
+                          distanceM: state.distanceM,
+                          activeSeconds: state.movingSeconds,
+                          elapsedSeconds: state.elapsedSeconds,
+                          caloriesKcal: state.caloriesKcal,
+                          points: state.points,
+                          acceptedPointsCount: state.acceptedPointsCount,
+                          rejectedPointsCount: state.rejectedPointsCount,
+                          outageCount: state.outageCount,
+                          avgAccuracyM: avgAcc,
+                        ),
+                        onDone: notifier.resetToPreRun,
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Summary'),
+              ),
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(
@@ -645,7 +693,7 @@ class _RunTrackerScreenState extends ConsumerState<RunTrackerScreen>
                 child: const Text('View History'),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: FilledButton(
                 style: FilledButton.styleFrom(
