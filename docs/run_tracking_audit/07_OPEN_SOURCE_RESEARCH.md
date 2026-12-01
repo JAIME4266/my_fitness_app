@@ -1,0 +1,14 @@
+# 07 — Public GitHub & Open-Source Research (Phase 5)
+
+| # | Repository / Package | URL | Author / Org | Language | Licence | Maintenance & Compatibility | Relevant Capabilities | Decision & Rationale |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `Baseflow/flutter-geolocator` (`geolocator: ^13.0.1`) | https://github.com/Baseflow/flutter-geolocator | Baseflow | Dart / Kotlin | **MIT** | Actively maintained; already in `pubspec.yaml` | FusedLocationProvider, Android FGS notification, `enableWakeLock` | **Reuse** — Already integrated; upgrade permission/error handling. |
+| 2 | `fleaflet/flutter_map` (`flutter_map: ^7.0.2`) | https://github.com/fleaflet/flutter_map | fleaflet | Dart | **BSD-3-Clause** | Actively maintained; already in `pubspec.yaml` | TileLayer, `darkModeTileBuilder`, `PolylineLayer`, `MapController` | **Reuse** — Keep for v1 & `CommunityScreen`; wrap in `RunMapAdapter`. |
+| 3 | `josxha/flutter-maplibre` (`maplibre: ^0.3.x`) | https://github.com/josxha/flutter-maplibre | MapLibre / Joscha Eckert | Dart / C++ / Kotlin | **BSD-3-Clause** | Active (`0.3.x` / `0.4.x-dev`); API 24+ | Native vector dark maps, GeoJSON layers, smooth FFI camera | **Study / POC** — Evaluate in isolated Phase 4 POC vs `flutter_map`. |
+| 4 | `Dev-hwang/flutter_foreground_task` | https://github.com/Dev-hwang/flutter_foreground_task | Dev-hwang | Dart / Kotlin | **MIT** | Actively maintained | Persistent Android foreground service + Dart isolate watchdog | **Study / Conditional** — Only add if Geolocator FGS proves insufficient on physical OEM devices. |
+| 5 | `OpenTracksApp/OpenTracks` | https://github.com/OpenTracksApp/OpenTracks | OpenTracksApp | Java / Kotlin | **Apache-2.0** | Very active; Android native | Proven GPS signal-loss gap handling, segment breaks, elevation/splits math | **Study / Adapt Algorithms** — Adopt segment-break & split-calculation logic in Dart. |
+| 6 | `russok/FitoTrack` | https://github.com/russok/FitoTrack | Jannis Scheibe | Kotlin | **GPL-3.0** | Mature Android fitness tracker | Running splits, workout summary UI | **Reject for code copy** — **GPL-3.0 copyleft** conflicts with flexible distribution; study UX concepts only. |
+| 7 | `ahmed-guedmioui/Running-Tracker` | https://github.com/ahmed-guedmioui/Running-Tracker | ahmed-guedmioui | Kotlin | **MIT** (check repo LICENSE before copying) | Active portfolio/MAD project | MVI state machine, pace highlighting, dark running HUD | **Study UX & State Machine** — Conceptually aligned with our Riverpod `RunTrackerNotifier`. |
+| 8 | `simolus3/drift` (`drift: ^2.20.0`) | https://github.com/simolus3/drift | Simon Binder | Dart | **MIT** | Actively maintained; already in `pubspec.yaml` | Type-safe SQLite transactions, reactive streams, schema migrations | **Reuse** — Extend with v6 -> v7 additive migration for incremental persistence. |
+
+*Note: Zero GPL code is copied. All reused dependencies are MIT or BSD-3-Clause.*
