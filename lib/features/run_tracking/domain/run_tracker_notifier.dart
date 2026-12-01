@@ -167,6 +167,7 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
 
   bool _needsSegmentBreak = false;
   TrackedPoint? _recoveryAnchor;
+  String? _activeWorkoutId;
   bool _isFinishingLock = false;
   bool _disposed = false;
 
@@ -183,11 +184,17 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
   }
 
   Future<void> _checkDraftOnStartup() async {
-    final draft = await ref.read(runRepositoryProvider).loadDraftCheckpoint();
-    if (_disposed) return;
-    if (draft != null && draft.points.isNotEmpty && !state.isSessionOpen) {
-      state = state.copyWith(hasUnfinishedDraft: true);
-    }
+    try {
+      final draft = await ref.read(runRepositoryProvider).loadInterruptedRun();
+      if (_disposed) return;
+      if (draft != null &&
+          (draft.points.isNotEmpty ||
+              draft.movingSeconds > 0 ||
+              draft.elapsedSeconds > 0) &&
+          !state.isSessionOpen) {
+        state = state.copyWith(hasUnfinishedDraft: true);
+      }
+    } catch (_) {}
   }
 
   void setSportType(String sportType) {
@@ -196,9 +203,10 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
   }
 
   Future<void> restoreDraftRun() async {
-    final draft = await ref.read(runRepositoryProvider).loadDraftCheckpoint();
-    if (draft == null) return;
+    final draft = await ref.read(runRepositoryProvider).loadInterruptedRun();
+    if (draft == null || _disposed) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _activeWorkoutId = draft.workoutId ?? 'gps_${draft.startEpochMs}';
     _sessionStartWallMs = draft.startEpochMs;
     _accumulatedManualPausedMs =
         (nowMs - draft.startEpochMs) - (draft.movingSeconds * 1000);
@@ -206,17 +214,23 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
     _currentManualPauseStartWallMs = nowMs;
     _needsSegmentBreak = true;
 
+    final computedElapsed = RunMetricsEngine.computeElapsedSeconds(
+      sessionStartWallMs: _sessionStartWallMs,
+      nowWallMs: nowMs,
+    );
     state = state.copyWith(
       sportType: draft.sportType,
       startEpochMs: draft.startEpochMs,
       movingSeconds: draft.movingSeconds,
-      elapsedSeconds: RunMetricsEngine.computeElapsedSeconds(
-        sessionStartWallMs: _sessionStartWallMs,
-        nowWallMs: nowMs,
-      ),
+      elapsedSeconds: computedElapsed > draft.elapsedSeconds
+          ? computedElapsed
+          : draft.elapsedSeconds,
       distanceM: draft.distanceM,
       points: draft.points,
+      currentSegmentIndex: draft.currentSegmentIndex,
       acceptedPointsCount: draft.points.length,
+      rejectedPointsCount: draft.rejectedPointsCount,
+      outageCount: draft.outageCount,
       hasUnfinishedDraft: false,
       phase: RunPhase.manuallyPaused,
       statusMessage: 'Recovered paused route (${draft.points.length} pts)',
@@ -224,7 +238,11 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
   }
 
   Future<void> discardDraftRun() async {
-    await ref.read(runRepositoryProvider).clearDraftCheckpoint();
+    final repo = ref.read(runRepositoryProvider);
+    final draft = await repo.loadInterruptedRun();
+    await repo.discardInterruptedRun(workoutId: draft?.workoutId);
+    if (_disposed) return;
+    _activeWorkoutId = null;
     state = state.copyWith(hasUnfinishedDraft: false);
   }
 
@@ -243,6 +261,7 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
     }
 
     final nowMs = nowOverrideMs ?? DateTime.now().millisecondsSinceEpoch;
+    _activeWorkoutId = 'gps_$nowMs';
     _sessionStartWallMs = nowMs;
     _accumulatedManualPausedMs = 0;
     _currentManualPauseStartWallMs = null;
@@ -258,6 +277,16 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
       startEpochMs: nowMs,
       signalStrength: GpsSignalStrength.unavailable,
     );
+
+    try {
+      await ref
+          .read(runRepositoryProvider)
+          .startRecordingSession(
+            workoutId: _activeWorkoutId!,
+            sportType: state.sportType,
+            startEpochMs: nowMs,
+          );
+    } catch (_) {}
 
     _startTicker();
     await _subscribeToGpsStream(locService);
@@ -358,6 +387,7 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
       clearCurrentPace: true,
       statusMessage: reason ?? 'GPS signal lost — waiting for recovery',
     );
+    _syncRecordingSummary();
   }
 
   /// Processes incoming GPS fixes (exposed for deterministic testing).
@@ -440,9 +470,11 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
       _recoveryAnchor = null;
       _needsSegmentBreak = false;
 
-      final updatedPoints = secondCheck.verdict == GpsFilterVerdict.accepted
-          ? [...state.points, segAnchor, rawPoint]
-          : [...state.points, segAnchor];
+      final nextSegIdx = state.currentSegmentIndex + 1;
+      final addedPoints = secondCheck.verdict == GpsFilterVerdict.accepted
+          ? <TrackedPoint>[segAnchor, rawPoint]
+          : <TrackedPoint>[segAnchor];
+      final updatedPoints = [...state.points, ...addedPoints];
       final nextDist = state.distanceM + secondCheck.addedDistanceMeters;
       final activeSec = RunMetricsEngine.computeActiveSeconds(
         sessionStartWallMs: _sessionStartWallMs,
@@ -462,12 +494,10 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
       state = state.copyWith(
         phase: RunPhase.active,
         isSignalLost: false,
-        currentSegmentIndex: state.currentSegmentIndex + 1,
+        currentSegmentIndex: nextSegIdx,
         points: updatedPoints,
         distanceM: nextDist,
-        acceptedPointsCount:
-            state.acceptedPointsCount +
-            (updatedPoints.length - state.points.length),
+        acceptedPointsCount: state.acceptedPointsCount + addedPoints.length,
         currentPaceSecPerKm: currPace,
         clearCurrentPace: currPace == null,
         averagePaceSecPerKm: avgPace,
@@ -476,8 +506,12 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
         signalStrength: signal,
         lastAccuracyMeters: pos.accuracy,
         statusMessage:
-            'GPS Recovered (±${pos.accuracy.round()}m) • Segment ${state.currentSegmentIndex + 2}',
+            'GPS Recovered (±${pos.accuracy.round()}m) • Segment ${nextSegIdx + 1}',
       );
+      for (final pt in addedPoints) {
+        _appendPointIncremental(pt, nextSegIdx);
+      }
+      _syncRecordingSummary();
       _persistCheckpoint();
       return;
     }
@@ -520,14 +554,15 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
           weightKg: _currentWeightKg(),
         );
 
+        final nextSegIdx = wasSegmentStart
+            ? state.currentSegmentIndex + 1
+            : state.currentSegmentIndex;
         state = state.copyWith(
           phase: RunPhase.active,
           isSignalLost: false,
           points: updatedPoints,
           distanceM: nextDist,
-          currentSegmentIndex: wasSegmentStart
-              ? state.currentSegmentIndex + 1
-              : state.currentSegmentIndex,
+          currentSegmentIndex: nextSegIdx,
           acceptedPointsCount: state.acceptedPointsCount + 1,
           currentPaceSecPerKm: currPace,
           clearCurrentPace: currPace == null,
@@ -541,7 +576,9 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
               'GPS Signal ${_signalLabel(signal)} (±${pos.accuracy.round()}m)',
         );
 
+        _appendPointIncremental(candidate, nextSegIdx);
         if (updatedPoints.length % 3 == 0) {
+          _syncRecordingSummary();
           _persistCheckpoint();
         }
         break;
@@ -598,6 +635,7 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
       clearCurrentPace: true,
       statusMessage: 'Paused manually',
     );
+    _syncRecordingSummary();
     _persistCheckpoint();
   }
 
@@ -667,18 +705,28 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
 
     try {
       final repo = ref.read(runRepositoryProvider);
+      final workoutId = _activeWorkoutId ?? 'gps_${state.startEpochMs}';
+      final avgAcc = state.points.isEmpty
+          ? null
+          : state.points.fold<double>(0.0, (s, p) => s + p.accuracyM) /
+                state.points.length;
       final savedId = await repo.saveCompletedGpsRun(
-        deterministicWorkoutId: 'gps_${state.startEpochMs}',
+        deterministicWorkoutId: workoutId,
         sportType: state.sportType,
         startEpochMs: state.startEpochMs,
         durationSec: finalActiveSec,
+        elapsedSec: finalElapsedSec,
         distanceM: state.distanceM,
         caloriesKcal: finalKcal,
+        avgAccuracyM: avgAcc,
+        acceptedPointsCount: state.acceptedPointsCount,
+        rejectedPointsCount: state.rejectedPointsCount,
+        outageCount: state.outageCount,
         points: List<TrackedPoint>.from(state.points),
       );
 
       if (savedId == null) {
-        await repo.clearDraftCheckpoint();
+        _activeWorkoutId = null;
         state = state.copyWith(
           phase: RunPhase.preRun,
           lastSaveWarning: 'No valid outdoor movement recorded (< 10m). Activity was not saved.',
@@ -692,6 +740,7 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
           clearAveragePace: true,
         );
       } else {
+        _activeWorkoutId = null;
         state = state.copyWith(
           phase: RunPhase.saved,
           savedWorkoutId: savedId,
@@ -710,6 +759,7 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
   }
 
   void resetToPreRun() {
+    _activeWorkoutId = null;
     state = RunTrackerState(sportType: state.sportType);
   }
 
@@ -724,19 +774,64 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
     return profile?.weightKg ?? 75.0;
   }
 
+  void _appendPointIncremental(TrackedPoint point, int segmentIndex) {
+    final workoutId = _activeWorkoutId;
+    if (workoutId == null) return;
+    unawaited(
+      ref
+          .read(runRepositoryProvider)
+          .appendAcceptedRoutePoint(
+            workoutId: workoutId,
+            point: point,
+            segmentIndex: segmentIndex,
+          )
+          .catchError((_) {}),
+    );
+  }
+
+  void _syncRecordingSummary() {
+    final workoutId = _activeWorkoutId;
+    if (workoutId == null) return;
+    final avgAcc = state.points.isEmpty
+        ? null
+        : state.points.fold<double>(0.0, (s, p) => s + p.accuracyM) /
+              state.points.length;
+    unawaited(
+      ref
+          .read(runRepositoryProvider)
+          .syncRecordingSummary(
+            workoutId: workoutId,
+            activeSec: state.movingSeconds,
+            elapsedSec: state.elapsedSeconds,
+            distanceM: state.distanceM,
+            caloriesKcal: state.caloriesKcal,
+            avgAccuracyM: avgAcc,
+            acceptedPointsCount: state.acceptedPointsCount,
+            rejectedPointsCount: state.rejectedPointsCount,
+            outageCount: state.outageCount,
+          )
+          .catchError((_) {}),
+    );
+  }
+
   void _persistCheckpoint() {
     ref
         .read(runRepositoryProvider)
         .saveDraftCheckpoint(
           RunDraftCheckpoint(
+            workoutId: _activeWorkoutId,
             sportType: state.sportType,
             startEpochMs: state.startEpochMs,
             movingSeconds: state.movingSeconds,
+            elapsedSeconds: state.elapsedSeconds,
             pausedSeconds: (state.elapsedSeconds - state.movingSeconds).clamp(
               0,
               86400,
             ),
             distanceM: state.distanceM,
+            currentSegmentIndex: state.currentSegmentIndex,
+            rejectedPointsCount: state.rejectedPointsCount,
+            outageCount: state.outageCount,
             points: state.points,
           ),
         );

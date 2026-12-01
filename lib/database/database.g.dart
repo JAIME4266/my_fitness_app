@@ -520,6 +520,18 @@ class $WorkoutsTable extends Workouts with TableInfo<$WorkoutsTable, Workout> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _elapsedSecMeta = const VerificationMeta(
+    'elapsedSec',
+  );
+  @override
+  late final GeneratedColumn<int> elapsedSec = GeneratedColumn<int>(
+    'elapsed_sec',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _distanceMMeta = const VerificationMeta(
     'distanceM',
   );
@@ -555,15 +567,76 @@ class $WorkoutsTable extends Workouts with TableInfo<$WorkoutsTable, Workout> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('completed'),
+  );
+  static const VerificationMeta _avgAccuracyMMeta = const VerificationMeta(
+    'avgAccuracyM',
+  );
+  @override
+  late final GeneratedColumn<double> avgAccuracyM = GeneratedColumn<double>(
+    'avg_accuracy_m',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _acceptedPointsCountMeta =
+      const VerificationMeta('acceptedPointsCount');
+  @override
+  late final GeneratedColumn<int> acceptedPointsCount = GeneratedColumn<int>(
+    'accepted_points_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _rejectedPointsCountMeta =
+      const VerificationMeta('rejectedPointsCount');
+  @override
+  late final GeneratedColumn<int> rejectedPointsCount = GeneratedColumn<int>(
+    'rejected_points_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _outageCountMeta = const VerificationMeta(
+    'outageCount',
+  );
+  @override
+  late final GeneratedColumn<int> outageCount = GeneratedColumn<int>(
+    'outage_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     type,
     startEpochMs,
     durationSec,
+    elapsedSec,
     distanceM,
     caloriesKcal,
     polylineJson,
+    status,
+    avgAccuracyM,
+    acceptedPointsCount,
+    rejectedPointsCount,
+    outageCount,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -610,6 +683,12 @@ class $WorkoutsTable extends Workouts with TableInfo<$WorkoutsTable, Workout> {
         ),
       );
     }
+    if (data.containsKey('elapsed_sec')) {
+      context.handle(
+        _elapsedSecMeta,
+        elapsedSec.isAcceptableOrUnknown(data['elapsed_sec']!, _elapsedSecMeta),
+      );
+    }
     if (data.containsKey('distance_m')) {
       context.handle(
         _distanceMMeta,
@@ -631,6 +710,48 @@ class $WorkoutsTable extends Workouts with TableInfo<$WorkoutsTable, Workout> {
         polylineJson.isAcceptableOrUnknown(
           data['polyline_json']!,
           _polylineJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('avg_accuracy_m')) {
+      context.handle(
+        _avgAccuracyMMeta,
+        avgAccuracyM.isAcceptableOrUnknown(
+          data['avg_accuracy_m']!,
+          _avgAccuracyMMeta,
+        ),
+      );
+    }
+    if (data.containsKey('accepted_points_count')) {
+      context.handle(
+        _acceptedPointsCountMeta,
+        acceptedPointsCount.isAcceptableOrUnknown(
+          data['accepted_points_count']!,
+          _acceptedPointsCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rejected_points_count')) {
+      context.handle(
+        _rejectedPointsCountMeta,
+        rejectedPointsCount.isAcceptableOrUnknown(
+          data['rejected_points_count']!,
+          _rejectedPointsCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('outage_count')) {
+      context.handle(
+        _outageCountMeta,
+        outageCount.isAcceptableOrUnknown(
+          data['outage_count']!,
+          _outageCountMeta,
         ),
       );
     }
@@ -659,6 +780,10 @@ class $WorkoutsTable extends Workouts with TableInfo<$WorkoutsTable, Workout> {
         DriftSqlType.int,
         data['${effectivePrefix}duration_sec'],
       )!,
+      elapsedSec: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}elapsed_sec'],
+      )!,
       distanceM: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}distance_m'],
@@ -671,6 +796,26 @@ class $WorkoutsTable extends Workouts with TableInfo<$WorkoutsTable, Workout> {
         DriftSqlType.string,
         data['${effectivePrefix}polyline_json'],
       ),
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      avgAccuracyM: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}avg_accuracy_m'],
+      ),
+      acceptedPointsCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}accepted_points_count'],
+      )!,
+      rejectedPointsCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}rejected_points_count'],
+      )!,
+      outageCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}outage_count'],
+      )!,
     );
   }
 
@@ -685,17 +830,29 @@ class Workout extends DataClass implements Insertable<Workout> {
   final String type;
   final int startEpochMs;
   final int durationSec;
+  final int elapsedSec;
   final double distanceM;
   final double caloriesKcal;
   final String? polylineJson;
+  final String status;
+  final double? avgAccuracyM;
+  final int acceptedPointsCount;
+  final int rejectedPointsCount;
+  final int outageCount;
   const Workout({
     required this.id,
     required this.type,
     required this.startEpochMs,
     required this.durationSec,
+    required this.elapsedSec,
     required this.distanceM,
     required this.caloriesKcal,
     this.polylineJson,
+    required this.status,
+    this.avgAccuracyM,
+    required this.acceptedPointsCount,
+    required this.rejectedPointsCount,
+    required this.outageCount,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -704,11 +861,19 @@ class Workout extends DataClass implements Insertable<Workout> {
     map['type'] = Variable<String>(type);
     map['start_epoch_ms'] = Variable<int>(startEpochMs);
     map['duration_sec'] = Variable<int>(durationSec);
+    map['elapsed_sec'] = Variable<int>(elapsedSec);
     map['distance_m'] = Variable<double>(distanceM);
     map['calories_kcal'] = Variable<double>(caloriesKcal);
     if (!nullToAbsent || polylineJson != null) {
       map['polyline_json'] = Variable<String>(polylineJson);
     }
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || avgAccuracyM != null) {
+      map['avg_accuracy_m'] = Variable<double>(avgAccuracyM);
+    }
+    map['accepted_points_count'] = Variable<int>(acceptedPointsCount);
+    map['rejected_points_count'] = Variable<int>(rejectedPointsCount);
+    map['outage_count'] = Variable<int>(outageCount);
     return map;
   }
 
@@ -718,11 +883,19 @@ class Workout extends DataClass implements Insertable<Workout> {
       type: Value(type),
       startEpochMs: Value(startEpochMs),
       durationSec: Value(durationSec),
+      elapsedSec: Value(elapsedSec),
       distanceM: Value(distanceM),
       caloriesKcal: Value(caloriesKcal),
       polylineJson: polylineJson == null && nullToAbsent
           ? const Value.absent()
           : Value(polylineJson),
+      status: Value(status),
+      avgAccuracyM: avgAccuracyM == null && nullToAbsent
+          ? const Value.absent()
+          : Value(avgAccuracyM),
+      acceptedPointsCount: Value(acceptedPointsCount),
+      rejectedPointsCount: Value(rejectedPointsCount),
+      outageCount: Value(outageCount),
     );
   }
 
@@ -736,9 +909,19 @@ class Workout extends DataClass implements Insertable<Workout> {
       type: serializer.fromJson<String>(json['type']),
       startEpochMs: serializer.fromJson<int>(json['startEpochMs']),
       durationSec: serializer.fromJson<int>(json['durationSec']),
+      elapsedSec: serializer.fromJson<int>(json['elapsedSec']),
       distanceM: serializer.fromJson<double>(json['distanceM']),
       caloriesKcal: serializer.fromJson<double>(json['caloriesKcal']),
       polylineJson: serializer.fromJson<String?>(json['polylineJson']),
+      status: serializer.fromJson<String>(json['status']),
+      avgAccuracyM: serializer.fromJson<double?>(json['avgAccuracyM']),
+      acceptedPointsCount: serializer.fromJson<int>(
+        json['acceptedPointsCount'],
+      ),
+      rejectedPointsCount: serializer.fromJson<int>(
+        json['rejectedPointsCount'],
+      ),
+      outageCount: serializer.fromJson<int>(json['outageCount']),
     );
   }
   @override
@@ -749,9 +932,15 @@ class Workout extends DataClass implements Insertable<Workout> {
       'type': serializer.toJson<String>(type),
       'startEpochMs': serializer.toJson<int>(startEpochMs),
       'durationSec': serializer.toJson<int>(durationSec),
+      'elapsedSec': serializer.toJson<int>(elapsedSec),
       'distanceM': serializer.toJson<double>(distanceM),
       'caloriesKcal': serializer.toJson<double>(caloriesKcal),
       'polylineJson': serializer.toJson<String?>(polylineJson),
+      'status': serializer.toJson<String>(status),
+      'avgAccuracyM': serializer.toJson<double?>(avgAccuracyM),
+      'acceptedPointsCount': serializer.toJson<int>(acceptedPointsCount),
+      'rejectedPointsCount': serializer.toJson<int>(rejectedPointsCount),
+      'outageCount': serializer.toJson<int>(outageCount),
     };
   }
 
@@ -760,17 +949,29 @@ class Workout extends DataClass implements Insertable<Workout> {
     String? type,
     int? startEpochMs,
     int? durationSec,
+    int? elapsedSec,
     double? distanceM,
     double? caloriesKcal,
     Value<String?> polylineJson = const Value.absent(),
+    String? status,
+    Value<double?> avgAccuracyM = const Value.absent(),
+    int? acceptedPointsCount,
+    int? rejectedPointsCount,
+    int? outageCount,
   }) => Workout(
     id: id ?? this.id,
     type: type ?? this.type,
     startEpochMs: startEpochMs ?? this.startEpochMs,
     durationSec: durationSec ?? this.durationSec,
+    elapsedSec: elapsedSec ?? this.elapsedSec,
     distanceM: distanceM ?? this.distanceM,
     caloriesKcal: caloriesKcal ?? this.caloriesKcal,
     polylineJson: polylineJson.present ? polylineJson.value : this.polylineJson,
+    status: status ?? this.status,
+    avgAccuracyM: avgAccuracyM.present ? avgAccuracyM.value : this.avgAccuracyM,
+    acceptedPointsCount: acceptedPointsCount ?? this.acceptedPointsCount,
+    rejectedPointsCount: rejectedPointsCount ?? this.rejectedPointsCount,
+    outageCount: outageCount ?? this.outageCount,
   );
   Workout copyWithCompanion(WorkoutsCompanion data) {
     return Workout(
@@ -782,6 +983,9 @@ class Workout extends DataClass implements Insertable<Workout> {
       durationSec: data.durationSec.present
           ? data.durationSec.value
           : this.durationSec,
+      elapsedSec: data.elapsedSec.present
+          ? data.elapsedSec.value
+          : this.elapsedSec,
       distanceM: data.distanceM.present ? data.distanceM.value : this.distanceM,
       caloriesKcal: data.caloriesKcal.present
           ? data.caloriesKcal.value
@@ -789,6 +993,19 @@ class Workout extends DataClass implements Insertable<Workout> {
       polylineJson: data.polylineJson.present
           ? data.polylineJson.value
           : this.polylineJson,
+      status: data.status.present ? data.status.value : this.status,
+      avgAccuracyM: data.avgAccuracyM.present
+          ? data.avgAccuracyM.value
+          : this.avgAccuracyM,
+      acceptedPointsCount: data.acceptedPointsCount.present
+          ? data.acceptedPointsCount.value
+          : this.acceptedPointsCount,
+      rejectedPointsCount: data.rejectedPointsCount.present
+          ? data.rejectedPointsCount.value
+          : this.rejectedPointsCount,
+      outageCount: data.outageCount.present
+          ? data.outageCount.value
+          : this.outageCount,
     );
   }
 
@@ -799,9 +1016,15 @@ class Workout extends DataClass implements Insertable<Workout> {
           ..write('type: $type, ')
           ..write('startEpochMs: $startEpochMs, ')
           ..write('durationSec: $durationSec, ')
+          ..write('elapsedSec: $elapsedSec, ')
           ..write('distanceM: $distanceM, ')
           ..write('caloriesKcal: $caloriesKcal, ')
-          ..write('polylineJson: $polylineJson')
+          ..write('polylineJson: $polylineJson, ')
+          ..write('status: $status, ')
+          ..write('avgAccuracyM: $avgAccuracyM, ')
+          ..write('acceptedPointsCount: $acceptedPointsCount, ')
+          ..write('rejectedPointsCount: $rejectedPointsCount, ')
+          ..write('outageCount: $outageCount')
           ..write(')'))
         .toString();
   }
@@ -812,9 +1035,15 @@ class Workout extends DataClass implements Insertable<Workout> {
     type,
     startEpochMs,
     durationSec,
+    elapsedSec,
     distanceM,
     caloriesKcal,
     polylineJson,
+    status,
+    avgAccuracyM,
+    acceptedPointsCount,
+    rejectedPointsCount,
+    outageCount,
   );
   @override
   bool operator ==(Object other) =>
@@ -824,9 +1053,15 @@ class Workout extends DataClass implements Insertable<Workout> {
           other.type == this.type &&
           other.startEpochMs == this.startEpochMs &&
           other.durationSec == this.durationSec &&
+          other.elapsedSec == this.elapsedSec &&
           other.distanceM == this.distanceM &&
           other.caloriesKcal == this.caloriesKcal &&
-          other.polylineJson == this.polylineJson);
+          other.polylineJson == this.polylineJson &&
+          other.status == this.status &&
+          other.avgAccuracyM == this.avgAccuracyM &&
+          other.acceptedPointsCount == this.acceptedPointsCount &&
+          other.rejectedPointsCount == this.rejectedPointsCount &&
+          other.outageCount == this.outageCount);
 }
 
 class WorkoutsCompanion extends UpdateCompanion<Workout> {
@@ -834,18 +1069,30 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
   final Value<String> type;
   final Value<int> startEpochMs;
   final Value<int> durationSec;
+  final Value<int> elapsedSec;
   final Value<double> distanceM;
   final Value<double> caloriesKcal;
   final Value<String?> polylineJson;
+  final Value<String> status;
+  final Value<double?> avgAccuracyM;
+  final Value<int> acceptedPointsCount;
+  final Value<int> rejectedPointsCount;
+  final Value<int> outageCount;
   final Value<int> rowid;
   const WorkoutsCompanion({
     this.id = const Value.absent(),
     this.type = const Value.absent(),
     this.startEpochMs = const Value.absent(),
     this.durationSec = const Value.absent(),
+    this.elapsedSec = const Value.absent(),
     this.distanceM = const Value.absent(),
     this.caloriesKcal = const Value.absent(),
     this.polylineJson = const Value.absent(),
+    this.status = const Value.absent(),
+    this.avgAccuracyM = const Value.absent(),
+    this.acceptedPointsCount = const Value.absent(),
+    this.rejectedPointsCount = const Value.absent(),
+    this.outageCount = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   WorkoutsCompanion.insert({
@@ -853,9 +1100,15 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
     required String type,
     required int startEpochMs,
     this.durationSec = const Value.absent(),
+    this.elapsedSec = const Value.absent(),
     this.distanceM = const Value.absent(),
     this.caloriesKcal = const Value.absent(),
     this.polylineJson = const Value.absent(),
+    this.status = const Value.absent(),
+    this.avgAccuracyM = const Value.absent(),
+    this.acceptedPointsCount = const Value.absent(),
+    this.rejectedPointsCount = const Value.absent(),
+    this.outageCount = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        type = Value(type),
@@ -865,9 +1118,15 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
     Expression<String>? type,
     Expression<int>? startEpochMs,
     Expression<int>? durationSec,
+    Expression<int>? elapsedSec,
     Expression<double>? distanceM,
     Expression<double>? caloriesKcal,
     Expression<String>? polylineJson,
+    Expression<String>? status,
+    Expression<double>? avgAccuracyM,
+    Expression<int>? acceptedPointsCount,
+    Expression<int>? rejectedPointsCount,
+    Expression<int>? outageCount,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -875,9 +1134,17 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
       if (type != null) 'type': type,
       if (startEpochMs != null) 'start_epoch_ms': startEpochMs,
       if (durationSec != null) 'duration_sec': durationSec,
+      if (elapsedSec != null) 'elapsed_sec': elapsedSec,
       if (distanceM != null) 'distance_m': distanceM,
       if (caloriesKcal != null) 'calories_kcal': caloriesKcal,
       if (polylineJson != null) 'polyline_json': polylineJson,
+      if (status != null) 'status': status,
+      if (avgAccuracyM != null) 'avg_accuracy_m': avgAccuracyM,
+      if (acceptedPointsCount != null)
+        'accepted_points_count': acceptedPointsCount,
+      if (rejectedPointsCount != null)
+        'rejected_points_count': rejectedPointsCount,
+      if (outageCount != null) 'outage_count': outageCount,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -887,9 +1154,15 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
     Value<String>? type,
     Value<int>? startEpochMs,
     Value<int>? durationSec,
+    Value<int>? elapsedSec,
     Value<double>? distanceM,
     Value<double>? caloriesKcal,
     Value<String?>? polylineJson,
+    Value<String>? status,
+    Value<double?>? avgAccuracyM,
+    Value<int>? acceptedPointsCount,
+    Value<int>? rejectedPointsCount,
+    Value<int>? outageCount,
     Value<int>? rowid,
   }) {
     return WorkoutsCompanion(
@@ -897,9 +1170,15 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
       type: type ?? this.type,
       startEpochMs: startEpochMs ?? this.startEpochMs,
       durationSec: durationSec ?? this.durationSec,
+      elapsedSec: elapsedSec ?? this.elapsedSec,
       distanceM: distanceM ?? this.distanceM,
       caloriesKcal: caloriesKcal ?? this.caloriesKcal,
       polylineJson: polylineJson ?? this.polylineJson,
+      status: status ?? this.status,
+      avgAccuracyM: avgAccuracyM ?? this.avgAccuracyM,
+      acceptedPointsCount: acceptedPointsCount ?? this.acceptedPointsCount,
+      rejectedPointsCount: rejectedPointsCount ?? this.rejectedPointsCount,
+      outageCount: outageCount ?? this.outageCount,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -919,6 +1198,9 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
     if (durationSec.present) {
       map['duration_sec'] = Variable<int>(durationSec.value);
     }
+    if (elapsedSec.present) {
+      map['elapsed_sec'] = Variable<int>(elapsedSec.value);
+    }
     if (distanceM.present) {
       map['distance_m'] = Variable<double>(distanceM.value);
     }
@@ -927,6 +1209,21 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
     }
     if (polylineJson.present) {
       map['polyline_json'] = Variable<String>(polylineJson.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (avgAccuracyM.present) {
+      map['avg_accuracy_m'] = Variable<double>(avgAccuracyM.value);
+    }
+    if (acceptedPointsCount.present) {
+      map['accepted_points_count'] = Variable<int>(acceptedPointsCount.value);
+    }
+    if (rejectedPointsCount.present) {
+      map['rejected_points_count'] = Variable<int>(rejectedPointsCount.value);
+    }
+    if (outageCount.present) {
+      map['outage_count'] = Variable<int>(outageCount.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -941,9 +1238,15 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
           ..write('type: $type, ')
           ..write('startEpochMs: $startEpochMs, ')
           ..write('durationSec: $durationSec, ')
+          ..write('elapsedSec: $elapsedSec, ')
           ..write('distanceM: $distanceM, ')
           ..write('caloriesKcal: $caloriesKcal, ')
           ..write('polylineJson: $polylineJson, ')
+          ..write('status: $status, ')
+          ..write('avgAccuracyM: $avgAccuracyM, ')
+          ..write('acceptedPointsCount: $acceptedPointsCount, ')
+          ..write('rejectedPointsCount: $rejectedPointsCount, ')
+          ..write('outageCount: $outageCount, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1045,6 +1348,18 @@ class $RoutePointsTable extends RoutePoints
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _segmentIndexMeta = const VerificationMeta(
+    'segmentIndex',
+  );
+  @override
+  late final GeneratedColumn<int> segmentIndex = GeneratedColumn<int>(
+    'segment_index',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1055,6 +1370,7 @@ class $RoutePointsTable extends RoutePoints
     accuracyM,
     speedMps,
     timestampEpochMs,
+    segmentIndex,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1124,6 +1440,15 @@ class $RoutePointsTable extends RoutePoints
     } else if (isInserting) {
       context.missing(_timestampEpochMsMeta);
     }
+    if (data.containsKey('segment_index')) {
+      context.handle(
+        _segmentIndexMeta,
+        segmentIndex.isAcceptableOrUnknown(
+          data['segment_index']!,
+          _segmentIndexMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1165,6 +1490,10 @@ class $RoutePointsTable extends RoutePoints
         DriftSqlType.int,
         data['${effectivePrefix}timestamp_epoch_ms'],
       )!,
+      segmentIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}segment_index'],
+      )!,
     );
   }
 
@@ -1183,6 +1512,7 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
   final double accuracyM;
   final double speedMps;
   final int timestampEpochMs;
+  final int segmentIndex;
   const RoutePoint({
     required this.id,
     required this.workoutId,
@@ -1192,6 +1522,7 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
     required this.accuracyM,
     required this.speedMps,
     required this.timestampEpochMs,
+    required this.segmentIndex,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1204,6 +1535,7 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
     map['accuracy_m'] = Variable<double>(accuracyM);
     map['speed_mps'] = Variable<double>(speedMps);
     map['timestamp_epoch_ms'] = Variable<int>(timestampEpochMs);
+    map['segment_index'] = Variable<int>(segmentIndex);
     return map;
   }
 
@@ -1217,6 +1549,7 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
       accuracyM: Value(accuracyM),
       speedMps: Value(speedMps),
       timestampEpochMs: Value(timestampEpochMs),
+      segmentIndex: Value(segmentIndex),
     );
   }
 
@@ -1234,6 +1567,7 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
       accuracyM: serializer.fromJson<double>(json['accuracyM']),
       speedMps: serializer.fromJson<double>(json['speedMps']),
       timestampEpochMs: serializer.fromJson<int>(json['timestampEpochMs']),
+      segmentIndex: serializer.fromJson<int>(json['segmentIndex']),
     );
   }
   @override
@@ -1248,6 +1582,7 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
       'accuracyM': serializer.toJson<double>(accuracyM),
       'speedMps': serializer.toJson<double>(speedMps),
       'timestampEpochMs': serializer.toJson<int>(timestampEpochMs),
+      'segmentIndex': serializer.toJson<int>(segmentIndex),
     };
   }
 
@@ -1260,6 +1595,7 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
     double? accuracyM,
     double? speedMps,
     int? timestampEpochMs,
+    int? segmentIndex,
   }) => RoutePoint(
     id: id ?? this.id,
     workoutId: workoutId ?? this.workoutId,
@@ -1269,6 +1605,7 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
     accuracyM: accuracyM ?? this.accuracyM,
     speedMps: speedMps ?? this.speedMps,
     timestampEpochMs: timestampEpochMs ?? this.timestampEpochMs,
+    segmentIndex: segmentIndex ?? this.segmentIndex,
   );
   RoutePoint copyWithCompanion(RoutePointsCompanion data) {
     return RoutePoint(
@@ -1282,6 +1619,9 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
       timestampEpochMs: data.timestampEpochMs.present
           ? data.timestampEpochMs.value
           : this.timestampEpochMs,
+      segmentIndex: data.segmentIndex.present
+          ? data.segmentIndex.value
+          : this.segmentIndex,
     );
   }
 
@@ -1295,7 +1635,8 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
           ..write('altitudeM: $altitudeM, ')
           ..write('accuracyM: $accuracyM, ')
           ..write('speedMps: $speedMps, ')
-          ..write('timestampEpochMs: $timestampEpochMs')
+          ..write('timestampEpochMs: $timestampEpochMs, ')
+          ..write('segmentIndex: $segmentIndex')
           ..write(')'))
         .toString();
   }
@@ -1310,6 +1651,7 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
     accuracyM,
     speedMps,
     timestampEpochMs,
+    segmentIndex,
   );
   @override
   bool operator ==(Object other) =>
@@ -1322,7 +1664,8 @@ class RoutePoint extends DataClass implements Insertable<RoutePoint> {
           other.altitudeM == this.altitudeM &&
           other.accuracyM == this.accuracyM &&
           other.speedMps == this.speedMps &&
-          other.timestampEpochMs == this.timestampEpochMs);
+          other.timestampEpochMs == this.timestampEpochMs &&
+          other.segmentIndex == this.segmentIndex);
 }
 
 class RoutePointsCompanion extends UpdateCompanion<RoutePoint> {
@@ -1334,6 +1677,7 @@ class RoutePointsCompanion extends UpdateCompanion<RoutePoint> {
   final Value<double> accuracyM;
   final Value<double> speedMps;
   final Value<int> timestampEpochMs;
+  final Value<int> segmentIndex;
   const RoutePointsCompanion({
     this.id = const Value.absent(),
     this.workoutId = const Value.absent(),
@@ -1343,6 +1687,7 @@ class RoutePointsCompanion extends UpdateCompanion<RoutePoint> {
     this.accuracyM = const Value.absent(),
     this.speedMps = const Value.absent(),
     this.timestampEpochMs = const Value.absent(),
+    this.segmentIndex = const Value.absent(),
   });
   RoutePointsCompanion.insert({
     this.id = const Value.absent(),
@@ -1353,6 +1698,7 @@ class RoutePointsCompanion extends UpdateCompanion<RoutePoint> {
     this.accuracyM = const Value.absent(),
     this.speedMps = const Value.absent(),
     required int timestampEpochMs,
+    this.segmentIndex = const Value.absent(),
   }) : workoutId = Value(workoutId),
        lat = Value(lat),
        lng = Value(lng),
@@ -1366,6 +1712,7 @@ class RoutePointsCompanion extends UpdateCompanion<RoutePoint> {
     Expression<double>? accuracyM,
     Expression<double>? speedMps,
     Expression<int>? timestampEpochMs,
+    Expression<int>? segmentIndex,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1376,6 +1723,7 @@ class RoutePointsCompanion extends UpdateCompanion<RoutePoint> {
       if (accuracyM != null) 'accuracy_m': accuracyM,
       if (speedMps != null) 'speed_mps': speedMps,
       if (timestampEpochMs != null) 'timestamp_epoch_ms': timestampEpochMs,
+      if (segmentIndex != null) 'segment_index': segmentIndex,
     });
   }
 
@@ -1388,6 +1736,7 @@ class RoutePointsCompanion extends UpdateCompanion<RoutePoint> {
     Value<double>? accuracyM,
     Value<double>? speedMps,
     Value<int>? timestampEpochMs,
+    Value<int>? segmentIndex,
   }) {
     return RoutePointsCompanion(
       id: id ?? this.id,
@@ -1398,6 +1747,7 @@ class RoutePointsCompanion extends UpdateCompanion<RoutePoint> {
       accuracyM: accuracyM ?? this.accuracyM,
       speedMps: speedMps ?? this.speedMps,
       timestampEpochMs: timestampEpochMs ?? this.timestampEpochMs,
+      segmentIndex: segmentIndex ?? this.segmentIndex,
     );
   }
 
@@ -1428,6 +1778,9 @@ class RoutePointsCompanion extends UpdateCompanion<RoutePoint> {
     if (timestampEpochMs.present) {
       map['timestamp_epoch_ms'] = Variable<int>(timestampEpochMs.value);
     }
+    if (segmentIndex.present) {
+      map['segment_index'] = Variable<int>(segmentIndex.value);
+    }
     return map;
   }
 
@@ -1441,7 +1794,8 @@ class RoutePointsCompanion extends UpdateCompanion<RoutePoint> {
           ..write('altitudeM: $altitudeM, ')
           ..write('accuracyM: $accuracyM, ')
           ..write('speedMps: $speedMps, ')
-          ..write('timestampEpochMs: $timestampEpochMs')
+          ..write('timestampEpochMs: $timestampEpochMs, ')
+          ..write('segmentIndex: $segmentIndex')
           ..write(')'))
         .toString();
   }
@@ -9857,9 +10211,15 @@ typedef $$WorkoutsTableCreateCompanionBuilder =
       required String type,
       required int startEpochMs,
       Value<int> durationSec,
+      Value<int> elapsedSec,
       Value<double> distanceM,
       Value<double> caloriesKcal,
       Value<String?> polylineJson,
+      Value<String> status,
+      Value<double?> avgAccuracyM,
+      Value<int> acceptedPointsCount,
+      Value<int> rejectedPointsCount,
+      Value<int> outageCount,
       Value<int> rowid,
     });
 typedef $$WorkoutsTableUpdateCompanionBuilder =
@@ -9868,9 +10228,15 @@ typedef $$WorkoutsTableUpdateCompanionBuilder =
       Value<String> type,
       Value<int> startEpochMs,
       Value<int> durationSec,
+      Value<int> elapsedSec,
       Value<double> distanceM,
       Value<double> caloriesKcal,
       Value<String?> polylineJson,
+      Value<String> status,
+      Value<double?> avgAccuracyM,
+      Value<int> acceptedPointsCount,
+      Value<int> rejectedPointsCount,
+      Value<int> outageCount,
       Value<int> rowid,
     });
 
@@ -9903,6 +10269,11 @@ class $$WorkoutsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get elapsedSec => $composableBuilder(
+    column: $table.elapsedSec,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<double> get distanceM => $composableBuilder(
     column: $table.distanceM,
     builder: (column) => ColumnFilters(column),
@@ -9915,6 +10286,31 @@ class $$WorkoutsTableFilterComposer
 
   ColumnFilters<String> get polylineJson => $composableBuilder(
     column: $table.polylineJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get avgAccuracyM => $composableBuilder(
+    column: $table.avgAccuracyM,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get acceptedPointsCount => $composableBuilder(
+    column: $table.acceptedPointsCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get rejectedPointsCount => $composableBuilder(
+    column: $table.rejectedPointsCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get outageCount => $composableBuilder(
+    column: $table.outageCount,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9948,6 +10344,11 @@ class $$WorkoutsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get elapsedSec => $composableBuilder(
+    column: $table.elapsedSec,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get distanceM => $composableBuilder(
     column: $table.distanceM,
     builder: (column) => ColumnOrderings(column),
@@ -9960,6 +10361,31 @@ class $$WorkoutsTableOrderingComposer
 
   ColumnOrderings<String> get polylineJson => $composableBuilder(
     column: $table.polylineJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get avgAccuracyM => $composableBuilder(
+    column: $table.avgAccuracyM,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get acceptedPointsCount => $composableBuilder(
+    column: $table.acceptedPointsCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get rejectedPointsCount => $composableBuilder(
+    column: $table.rejectedPointsCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get outageCount => $composableBuilder(
+    column: $table.outageCount,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -9989,6 +10415,11 @@ class $$WorkoutsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get elapsedSec => $composableBuilder(
+    column: $table.elapsedSec,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get distanceM =>
       $composableBuilder(column: $table.distanceM, builder: (column) => column);
 
@@ -9999,6 +10430,29 @@ class $$WorkoutsTableAnnotationComposer
 
   GeneratedColumn<String> get polylineJson => $composableBuilder(
     column: $table.polylineJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<double> get avgAccuracyM => $composableBuilder(
+    column: $table.avgAccuracyM,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get acceptedPointsCount => $composableBuilder(
+    column: $table.acceptedPointsCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get rejectedPointsCount => $composableBuilder(
+    column: $table.rejectedPointsCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get outageCount => $composableBuilder(
+    column: $table.outageCount,
     builder: (column) => column,
   );
 }
@@ -10035,18 +10489,30 @@ class $$WorkoutsTableTableManager
                 Value<String> type = const Value.absent(),
                 Value<int> startEpochMs = const Value.absent(),
                 Value<int> durationSec = const Value.absent(),
+                Value<int> elapsedSec = const Value.absent(),
                 Value<double> distanceM = const Value.absent(),
                 Value<double> caloriesKcal = const Value.absent(),
                 Value<String?> polylineJson = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<double?> avgAccuracyM = const Value.absent(),
+                Value<int> acceptedPointsCount = const Value.absent(),
+                Value<int> rejectedPointsCount = const Value.absent(),
+                Value<int> outageCount = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutsCompanion(
                 id: id,
                 type: type,
                 startEpochMs: startEpochMs,
                 durationSec: durationSec,
+                elapsedSec: elapsedSec,
                 distanceM: distanceM,
                 caloriesKcal: caloriesKcal,
                 polylineJson: polylineJson,
+                status: status,
+                avgAccuracyM: avgAccuracyM,
+                acceptedPointsCount: acceptedPointsCount,
+                rejectedPointsCount: rejectedPointsCount,
+                outageCount: outageCount,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10055,18 +10521,30 @@ class $$WorkoutsTableTableManager
                 required String type,
                 required int startEpochMs,
                 Value<int> durationSec = const Value.absent(),
+                Value<int> elapsedSec = const Value.absent(),
                 Value<double> distanceM = const Value.absent(),
                 Value<double> caloriesKcal = const Value.absent(),
                 Value<String?> polylineJson = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<double?> avgAccuracyM = const Value.absent(),
+                Value<int> acceptedPointsCount = const Value.absent(),
+                Value<int> rejectedPointsCount = const Value.absent(),
+                Value<int> outageCount = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutsCompanion.insert(
                 id: id,
                 type: type,
                 startEpochMs: startEpochMs,
                 durationSec: durationSec,
+                elapsedSec: elapsedSec,
                 distanceM: distanceM,
                 caloriesKcal: caloriesKcal,
                 polylineJson: polylineJson,
+                status: status,
+                avgAccuracyM: avgAccuracyM,
+                acceptedPointsCount: acceptedPointsCount,
+                rejectedPointsCount: rejectedPointsCount,
+                outageCount: outageCount,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -10101,6 +10579,7 @@ typedef $$RoutePointsTableCreateCompanionBuilder =
       Value<double> accuracyM,
       Value<double> speedMps,
       required int timestampEpochMs,
+      Value<int> segmentIndex,
     });
 typedef $$RoutePointsTableUpdateCompanionBuilder =
     RoutePointsCompanion Function({
@@ -10112,6 +10591,7 @@ typedef $$RoutePointsTableUpdateCompanionBuilder =
       Value<double> accuracyM,
       Value<double> speedMps,
       Value<int> timestampEpochMs,
+      Value<int> segmentIndex,
     });
 
 class $$RoutePointsTableFilterComposer
@@ -10160,6 +10640,11 @@ class $$RoutePointsTableFilterComposer
 
   ColumnFilters<int> get timestampEpochMs => $composableBuilder(
     column: $table.timestampEpochMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get segmentIndex => $composableBuilder(
+    column: $table.segmentIndex,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -10212,6 +10697,11 @@ class $$RoutePointsTableOrderingComposer
     column: $table.timestampEpochMs,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get segmentIndex => $composableBuilder(
+    column: $table.segmentIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RoutePointsTableAnnotationComposer
@@ -10246,6 +10736,11 @@ class $$RoutePointsTableAnnotationComposer
 
   GeneratedColumn<int> get timestampEpochMs => $composableBuilder(
     column: $table.timestampEpochMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get segmentIndex => $composableBuilder(
+    column: $table.segmentIndex,
     builder: (column) => column,
   );
 }
@@ -10289,6 +10784,7 @@ class $$RoutePointsTableTableManager
                 Value<double> accuracyM = const Value.absent(),
                 Value<double> speedMps = const Value.absent(),
                 Value<int> timestampEpochMs = const Value.absent(),
+                Value<int> segmentIndex = const Value.absent(),
               }) => RoutePointsCompanion(
                 id: id,
                 workoutId: workoutId,
@@ -10298,6 +10794,7 @@ class $$RoutePointsTableTableManager
                 accuracyM: accuracyM,
                 speedMps: speedMps,
                 timestampEpochMs: timestampEpochMs,
+                segmentIndex: segmentIndex,
               ),
           createCompanionCallback:
               ({
@@ -10309,6 +10806,7 @@ class $$RoutePointsTableTableManager
                 Value<double> accuracyM = const Value.absent(),
                 Value<double> speedMps = const Value.absent(),
                 required int timestampEpochMs,
+                Value<int> segmentIndex = const Value.absent(),
               }) => RoutePointsCompanion.insert(
                 id: id,
                 workoutId: workoutId,
@@ -10318,6 +10816,7 @@ class $$RoutePointsTableTableManager
                 accuracyM: accuracyM,
                 speedMps: speedMps,
                 timestampEpochMs: timestampEpochMs,
+                segmentIndex: segmentIndex,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))

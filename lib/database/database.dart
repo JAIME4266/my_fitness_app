@@ -21,9 +21,17 @@ class Workouts extends Table {
   TextColumn get type => text()(); // Run, Walk, Cycle
   IntColumn get startEpochMs => integer()();
   IntColumn get durationSec => integer().withDefault(const Constant(0))();
+  IntColumn get elapsedSec => integer().withDefault(const Constant(0))();
   RealColumn get distanceM => real().withDefault(const Constant(0.0))();
   RealColumn get caloriesKcal => real().withDefault(const Constant(0.0))();
   TextColumn get polylineJson => text().nullable()();
+  TextColumn get status => text().withDefault(const Constant('completed'))();
+  RealColumn get avgAccuracyM => real().nullable()();
+  IntColumn get acceptedPointsCount =>
+      integer().withDefault(const Constant(0))();
+  IntColumn get rejectedPointsCount =>
+      integer().withDefault(const Constant(0))();
+  IntColumn get outageCount => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -38,6 +46,7 @@ class RoutePoints extends Table {
   RealColumn get accuracyM => real().withDefault(const Constant(0.0))();
   RealColumn get speedMps => real().withDefault(const Constant(0.0))();
   IntColumn get timestampEpochMs => integer()();
+  IntColumn get segmentIndex => integer().withDefault(const Constant(0))();
 }
 
 // --- Phase 5: Community & Social Fitness Cache Tables ---
@@ -195,9 +204,11 @@ class UserMetabolicProfiles extends Table {
   RealColumn get weightKg => real().withDefault(const Constant(75.0))();
   RealColumn get bodyFatPct => real().nullable()();
   TextColumn get bmrFormula => text().withDefault(const Constant('mifflin'))();
-  RealColumn get activityMultiplier => real().withDefault(const Constant(1.2))();
+  RealColumn get activityMultiplier =>
+      real().withDefault(const Constant(1.2))();
   IntColumn get goalDeltaKcal => integer().withDefault(const Constant(0))();
-  IntColumn get dailyCalorieGoal => integer().withDefault(const Constant(2200))();
+  IntColumn get dailyCalorieGoal =>
+      integer().withDefault(const Constant(2200))();
   RealColumn get proteinTargetG => real().withDefault(const Constant(140.0))();
   RealColumn get carbsTargetG => real().withDefault(const Constant(220.0))();
   RealColumn get fatTargetG => real().withDefault(const Constant(60.0))();
@@ -283,58 +294,83 @@ class ScheduledWorkouts extends Table {
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e])
-      : super(e ?? driftDatabase(name: 'fitness_app'));
+    : super(e ?? driftDatabase(name: 'fitness_app'));
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (Migrator m) async {
-          await m.createAll();
-        },
-        onUpgrade: (Migrator m, int from, int to) async {
-          if (from < 5) {
-            await m.createTable(sleepRecords);
-          }
-          if (from < 6) {
-            await m.createTable(programmeEnrolments);
-            await m.createTable(programmeSessionCompletions);
-            await m.createTable(scheduledWorkouts);
-          }
-          if (from < 2) {
-            await m.createTable(foodCatalog);
-            await m.createTable(userMetabolicProfiles);
-            await m.addColumn(mealLogs, mealLogs.foodId);
-            await m.addColumn(mealLogs, mealLogs.basis);
-            await m.addColumn(mealLogs, mealLogs.rawEquivalentG);
-            await m.addColumn(mealLogs, mealLogs.extraOilTsp);
-            await m.addColumn(mealLogs, mealLogs.fibreG);
-            await m.addColumn(mealLogs, mealLogs.saturatedFatG);
-            await m.addColumn(mealLogs, mealLogs.sugarG);
-            await m.addColumn(mealLogs, mealLogs.sodiumMg);
-            await m.addColumn(mealLogs, mealLogs.isEstimate);
-          }
-          if (from < 3) {
-            await m.createTable(routePoints);
-          }
-          if (from < 4) {
-            await m.createTable(communityProfiles);
-            await m.createTable(communityPosts);
-            await m.createTable(communityPostLikes);
-            await m.createTable(communityComments);
-            await m.createTable(communityGroups);
-            await m.createTable(communityChallenges);
-            await m.createTable(communityNotifications);
-            await m.createTable(blockedUsers);
-          }
-        },
-      );
+    onCreate: (Migrator m) async {
+      await m.createAll();
+    },
+    onUpgrade: (Migrator m, int from, int to) async {
+      if (from < 2) {
+        await m.createTable(foodCatalog);
+        await m.createTable(userMetabolicProfiles);
+        await m.addColumn(mealLogs, mealLogs.foodId);
+        await m.addColumn(mealLogs, mealLogs.basis);
+        await m.addColumn(mealLogs, mealLogs.rawEquivalentG);
+        await m.addColumn(mealLogs, mealLogs.extraOilTsp);
+        await m.addColumn(mealLogs, mealLogs.fibreG);
+        await m.addColumn(mealLogs, mealLogs.saturatedFatG);
+        await m.addColumn(mealLogs, mealLogs.sugarG);
+        await m.addColumn(mealLogs, mealLogs.sodiumMg);
+        await m.addColumn(mealLogs, mealLogs.isEstimate);
+      }
+      if (from < 3) {
+        await m.createTable(routePoints);
+      }
+      if (from < 4) {
+        await m.createTable(communityProfiles);
+        await m.createTable(communityPosts);
+        await m.createTable(communityPostLikes);
+        await m.createTable(communityComments);
+        await m.createTable(communityGroups);
+        await m.createTable(communityChallenges);
+        await m.createTable(communityNotifications);
+        await m.createTable(blockedUsers);
+      }
+      if (from < 5) {
+        await m.createTable(sleepRecords);
+      }
+      if (from < 6) {
+        await m.createTable(programmeEnrolments);
+        await m.createTable(programmeSessionCompletions);
+        await m.createTable(scheduledWorkouts);
+      }
+      if (from < 7) {
+        await _addColumnIfMissing(m, workouts, workouts.status);
+        await _addColumnIfMissing(m, workouts, workouts.elapsedSec);
+        await _addColumnIfMissing(m, workouts, workouts.avgAccuracyM);
+        await _addColumnIfMissing(m, workouts, workouts.acceptedPointsCount);
+        await _addColumnIfMissing(m, workouts, workouts.rejectedPointsCount);
+        await _addColumnIfMissing(m, workouts, workouts.outageCount);
+        await _addColumnIfMissing(m, routePoints, routePoints.segmentIndex);
+      }
+    },
+  );
+
+  Future<void> _addColumnIfMissing(
+    Migrator m,
+    TableInfo<Table, dynamic> table,
+    GeneratedColumn<Object> column,
+  ) async {
+    final rows = await customSelect(
+      'PRAGMA table_info(${table.actualTableName})',
+    ).get();
+    if (rows.isEmpty) return;
+    final hasColumn = rows.any((r) => r.read<String>('name') == column.name);
+    if (!hasColumn) {
+      await m.addColumn(table, column);
+    }
+  }
 
   // --- Phase 2 Existing Convenience Queries ---
   Future<DailySummary?> getSummaryForDate(String date) {
-    return (select(dailySummaries)..where((tbl) => tbl.date.equals(date)))
-        .getSingleOrNull();
+    return (select(
+      dailySummaries,
+    )..where((tbl) => tbl.date.equals(date))).getSingleOrNull();
   }
 
   Future<int> insertOrUpdateSummary(DailySummariesCompanion summary) {
@@ -350,6 +386,7 @@ class AppDatabase extends _$AppDatabase {
 
   Future<List<Workout>> getRecentWorkouts({int limit = 10}) {
     return (select(workouts)
+          ..where((t) => t.status.equals('completed'))
           ..orderBy([(t) => OrderingTerm.desc(t.startEpochMs)])
           ..limit(limit))
         .get();
@@ -359,17 +396,44 @@ class AppDatabase extends _$AppDatabase {
     return into(workouts).insertOnConflictUpdate(workout);
   }
 
+  Future<Workout?> getWorkoutById(String workoutId) {
+    return (select(
+      workouts,
+    )..where((t) => t.id.equals(workoutId))).getSingleOrNull();
+  }
+
+  Future<List<Workout>> getInterruptedRecordingWorkouts() {
+    return (select(workouts)
+          ..where((t) => t.status.equals('recording'))
+          ..orderBy([(t) => OrderingTerm.desc(t.startEpochMs)]))
+        .get();
+  }
+
+  Future<void> updateWorkoutFields(
+    String workoutId,
+    WorkoutsCompanion companion,
+  ) async {
+    await (update(
+      workouts,
+    )..where((t) => t.id.equals(workoutId))).write(companion);
+  }
+
   Stream<List<Workout>> watchRecentWorkouts({int limit = 20}) {
     return (select(workouts)
+          ..where((t) => t.status.equals('completed'))
           ..orderBy([(t) => OrderingTerm.desc(t.startEpochMs)])
           ..limit(limit))
         .watch();
   }
 
-  /// GPS-only activity history (excludes training routines like "Routine: ...").
+  /// GPS-only activity history (excludes training routines like "Routine: ..." and in-progress recordings).
   Stream<List<Workout>> watchGpsWorkouts({int limit = 50}) {
     return (select(workouts)
-          ..where((t) => t.type.isIn(const ['Run', 'Walk', 'Cycle']))
+          ..where(
+            (t) =>
+                t.type.isIn(const ['Run', 'Walk', 'Cycle']) &
+                t.status.equals('completed'),
+          )
           ..orderBy([(t) => OrderingTerm.desc(t.startEpochMs)])
           ..limit(limit))
         .watch();
@@ -377,10 +441,15 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteWorkoutWithRoutes(String workoutId) async {
     await transaction(() async {
-      await (delete(routePoints)..where((t) => t.workoutId.equals(workoutId)))
-          .go();
+      await (delete(
+        routePoints,
+      )..where((t) => t.workoutId.equals(workoutId))).go();
       await (delete(workouts)..where((t) => t.id.equals(workoutId))).go();
     });
+  }
+
+  Future<int> insertSingleRoutePoint(RoutePointsCompanion point) {
+    return into(routePoints).insert(point);
   }
 
   Future<void> insertRoutePoints(List<RoutePointsCompanion> points) async {
@@ -405,11 +474,7 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> seedFoods(List<FoodCatalogCompanion> items) async {
     await batch((batch) {
-      batch.insertAll(
-        foodCatalog,
-        items,
-        mode: InsertMode.insertOrIgnore,
-      );
+      batch.insertAll(foodCatalog, items, mode: InsertMode.insertOrIgnore);
     });
   }
 
@@ -439,8 +504,9 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<FoodCatalogData?> findFoodById(String id) {
-    return (select(foodCatalog)..where((t) => t.id.equals(id)))
-        .getSingleOrNull();
+    return (select(
+      foodCatalog,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
   }
 
   // --- Phase 3 Meal Logs Queries ---
@@ -476,13 +542,15 @@ class AppDatabase extends _$AppDatabase {
 
   // --- Phase 3 Metabolic Profile Queries ---
   Future<UserMetabolicProfile?> getMetabolicProfile() {
-    return (select(userMetabolicProfiles)..where((t) => t.id.equals(1)))
-        .getSingleOrNull();
+    return (select(
+      userMetabolicProfiles,
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
   }
 
   Stream<UserMetabolicProfile?> watchMetabolicProfile() {
-    return (select(userMetabolicProfiles)..where((t) => t.id.equals(1)))
-        .watchSingleOrNull();
+    return (select(
+      userMetabolicProfiles,
+    )..where((t) => t.id.equals(1))).watchSingleOrNull();
   }
 
   Future<int> upsertMetabolicProfile(UserMetabolicProfilesCompanion profile) {
@@ -491,9 +559,9 @@ class AppDatabase extends _$AppDatabase {
 
   // --- Training Redesign Queries (Schema v6) ---
   Stream<List<Workout>> watchAllWorkouts() {
-    return (select(workouts)
-          ..orderBy([(t) => OrderingTerm.desc(t.startEpochMs)]))
-        .watch();
+    return (select(
+      workouts,
+    )..orderBy([(t) => OrderingTerm.desc(t.startEpochMs)])).watch();
   }
 
   Stream<List<ProgrammeEnrolment>> watchProgrammeEnrolments() {
@@ -505,10 +573,11 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Stream<List<ProgrammeSessionCompletion>> watchProgrammeCompletions(
-      String programmeId) {
-    return (select(programmeSessionCompletions)
-          ..where((t) => t.programmeId.equals(programmeId)))
-        .watch();
+    String programmeId,
+  ) {
+    return (select(
+      programmeSessionCompletions,
+    )..where((t) => t.programmeId.equals(programmeId))).watch();
   }
 
   Stream<List<ProgrammeSessionCompletion>> watchAllProgrammeCompletions() {
@@ -516,14 +585,15 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> markProgrammeSessionCompleted(
-      ProgrammeSessionCompletionsCompanion completion) {
+    ProgrammeSessionCompletionsCompanion completion,
+  ) {
     return into(programmeSessionCompletions).insertOnConflictUpdate(completion);
   }
 
   Stream<List<ScheduledWorkout>> watchScheduledWorkouts() {
-    return (select(scheduledWorkouts)
-          ..orderBy([(t) => OrderingTerm.asc(t.scheduledDateKey)]))
-        .watch();
+    return (select(
+      scheduledWorkouts,
+    )..orderBy([(t) => OrderingTerm.asc(t.scheduledDateKey)])).watch();
   }
 
   Future<void> upsertScheduledWorkout(ScheduledWorkoutsCompanion entry) {
