@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../database/database.dart';
@@ -7,9 +8,11 @@ import '../../workouts/theme/training_theme.dart';
 import '../data/run_repository.dart';
 import '../domain/gps_filter.dart';
 import 'route_map_widget.dart';
+import 'run_summary_view.dart';
 
 class RunHistoryAndAnalyticsScreen extends ConsumerWidget {
-  const RunHistoryAndAnalyticsScreen({super.key});
+  final TileProvider? tileProvider;
+  const RunHistoryAndAnalyticsScreen({super.key, this.tileProvider});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -209,7 +212,9 @@ class RunHistoryAndAnalyticsScreen extends ConsumerWidget {
                 style: TrainingTheme.sectionTitle,
               ),
               const SizedBox(height: 10),
-              ...runs.map((w) => _RunHistoryTile(workout: w)),
+              ...runs.map(
+                (w) => _RunHistoryTile(workout: w, tileProvider: tileProvider),
+              ),
             ],
           );
         },
@@ -254,7 +259,8 @@ class RunHistoryAndAnalyticsScreen extends ConsumerWidget {
 
 class _RunHistoryTile extends ConsumerWidget {
   final Workout workout;
-  const _RunHistoryTile({required this.workout});
+  final TileProvider? tileProvider;
+  const _RunHistoryTile({required this.workout, this.tileProvider});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -265,6 +271,10 @@ class _RunHistoryTile extends ConsumerWidget {
       distanceMeters: workout.distanceM,
       durationSeconds: workout.durationSec,
     );
+
+    final dt = DateTime.fromMillisecondsSinceEpoch(workout.startEpochMs);
+    final dateStr =
+        '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -278,7 +288,8 @@ class _RunHistoryTile extends ConsumerWidget {
         onTap: () {
           Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => RunDetailScreen(workout: workout),
+              builder: (_) =>
+                  RunDetailScreen(workout: workout, tileProvider: tileProvider),
             ),
           );
         },
@@ -290,30 +301,41 @@ class _RunHistoryTile extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    '${workout.type.toUpperCase()} • $km KM',
-                    style: TrainingTheme.cardTitle.copyWith(
-                      color: TrainingTheme.lime,
-                      fontSize: 15,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${workout.type.toUpperCase()} • $km KM',
+                          style: TrainingTheme.cardTitle.copyWith(
+                            color: TrainingTheme.lime,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$dateStr • $dur • $pace/km',
+                          style: TrainingTheme.metaLabel,
+                        ),
+                      ],
                     ),
                   ),
-                  Row(
-                    children: [
-                      Text('$dur • $pace/km', style: TrainingTheme.metaLabel),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        tooltip: 'Delete Activity',
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(
-                          Icons.delete_outline,
-                          size: 18,
-                          color: Colors.redAccent,
-                        ),
-                        onPressed: () => ref
+                  IconButton(
+                    tooltip: 'Delete Activity',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: 18,
+                      color: Colors.redAccent,
+                    ),
+                    onPressed: () async {
+                      final confirmed = await _confirmDeleteDialog(context);
+                      if (confirmed) {
+                        await ref
                             .read(runRepositoryProvider)
-                            .deleteGpsWorkout(workout.id),
-                      ),
-                    ],
+                            .deleteGpsWorkout(workout.id);
+                      }
+                    },
                   ),
                 ],
               ),
@@ -324,6 +346,7 @@ class _RunHistoryTile extends ConsumerWidget {
                   height: 125,
                   interactive: false,
                   darkMode: true,
+                  tileProvider: tileProvider,
                   borderRadius: BorderRadius.circular(12),
                 ),
               ],
@@ -335,21 +358,45 @@ class _RunHistoryTile extends ConsumerWidget {
   }
 }
 
+Future<bool> _confirmDeleteDialog(BuildContext context) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: TrainingTheme.surface,
+      title: const Text(
+        'Delete Activity?',
+        style: TextStyle(color: TrainingTheme.textPrimary),
+      ),
+      content: const Text(
+        'This will permanently remove the GPS workout and its route points.',
+        style: TextStyle(color: TrainingTheme.textSecondary),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.redAccent,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
+  return result ?? false;
+}
+
 class RunDetailScreen extends ConsumerWidget {
   final Workout workout;
-  const RunDetailScreen({super.key, required this.workout});
+  final TileProvider? tileProvider;
+  const RunDetailScreen({super.key, required this.workout, this.tileProvider});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pts = GpsFilter.decodePolyline(workout.polylineJson);
-    final km = (workout.distanceM / 1000.0).toStringAsFixed(2);
-    final dur = GpsFilter.formatDuration(workout.durationSec);
-    final pace = GpsFilter.formatPacePerKm(
-      distanceMeters: workout.distanceM,
-      durationSeconds: workout.durationSec,
-    );
-    final dt = DateTime.fromMillisecondsSinceEpoch(workout.startEpochMs);
-
     return Scaffold(
       backgroundColor: TrainingTheme.bg,
       appBar: AppBar(
@@ -365,6 +412,8 @@ class RunDetailScreen extends ConsumerWidget {
             tooltip: 'Delete Activity',
             icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
             onPressed: () async {
+              final confirmed = await _confirmDeleteDialog(context);
+              if (!confirmed) return;
               await ref
                   .read(runRepositoryProvider)
                   .deleteGpsWorkout(workout.id);
@@ -373,78 +422,56 @@ class RunDetailScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          RouteMapWidget(
-            points: pts,
-            height: 280,
-            interactive: true,
-            darkMode: true,
-            showRecenterButton: true,
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: TrainingTheme.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: TrainingTheme.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$km KM',
-                  style: TrainingTheme.displayHero.copyWith(
-                    color: TrainingTheme.lime,
-                    fontSize: 34,
-                  ),
+      body: FutureBuilder<List<RoutePoint>>(
+        future: ref.read(runRepositoryProvider).getRoutePoints(workout.id),
+        builder: (context, snapshot) {
+          final dbPts = snapshot.data;
+          final List<TrackedPoint> points;
+          if (dbPts != null && dbPts.isNotEmpty) {
+            points = [
+              for (var i = 0; i < dbPts.length; i++)
+                TrackedPoint(
+                  lat: dbPts[i].lat,
+                  lng: dbPts[i].lng,
+                  altitudeM: dbPts[i].altitudeM,
+                  accuracyM: dbPts[i].accuracyM,
+                  speedMps: dbPts[i].speedMps,
+                  timestampEpochMs: dbPts[i].timestampEpochMs,
+                  isSegmentBreak:
+                      i > 0 &&
+                      dbPts[i].segmentIndex != dbPts[i - 1].segmentIndex,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} • ${pts.length} GPS points',
-                  style: TrainingTheme.metaLabel,
-                ),
-                const Divider(height: 24, color: TrainingTheme.border),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _kv('MOVING TIME', dur),
-                    _kv('AVG PACE', '$pace /km'),
-                    _kv('CALORIES', '${workout.caloriesKcal.round()} kcal'),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+            ];
+          } else {
+            points = GpsFilter.decodePolyline(workout.polylineJson);
+          }
 
-  Widget _kv(String label, String val) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: TrainingTheme.textSecondary,
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          val,
-          style: const TextStyle(
-            color: TrainingTheme.textPrimary,
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ],
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              RunSummaryContent(
+                tileProvider: tileProvider,
+                data: RunSummaryData(
+                  workoutId: workout.id,
+                  sportType: workout.type,
+                  startEpochMs: workout.startEpochMs,
+                  distanceM: workout.distanceM,
+                  activeSeconds: workout.durationSec,
+                  elapsedSeconds: workout.elapsedSec > 0
+                      ? workout.elapsedSec
+                      : workout.durationSec,
+                  caloriesKcal: workout.caloriesKcal,
+                  points: points,
+                  acceptedPointsCount: workout.acceptedPointsCount,
+                  rejectedPointsCount: workout.rejectedPointsCount,
+                  outageCount: workout.outageCount,
+                  avgAccuracyM: workout.avgAccuracyM,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
