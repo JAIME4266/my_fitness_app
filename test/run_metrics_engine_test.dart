@@ -287,6 +287,31 @@ void main() {
       expect(state.movingSeconds, 45);
       expect(streamCalls, 1);
     });
+
+    test('Ignores stale cached GPS fixes from before session start', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          gpsLocationServiceProvider.overrideWithValue(_TestGpsService()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(runTrackerProvider.notifier);
+      final t0 = 1700000000000;
+      await notifier.startRun(nowOverrideMs: t0);
+
+      // 30s older than session start -> must be rejected
+      notifier.onPositionUpdate(
+        _pos(28.6139, 77.2090, tsMs: t0 - 30000),
+        nowOverrideMs: t0 + 1000,
+      );
+      final state = container.read(runTrackerProvider);
+      expect(state.points, isEmpty);
+      expect(state.rejectedPointsCount, 1);
+    });
   });
 }
 

@@ -440,6 +440,16 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
     }
 
     final nowMs = nowOverrideMs ?? DateTime.now().millisecondsSinceEpoch;
+    // Ignore stale cached GPS fixes emitted from before this run started
+    // (when timestamps are in the same wall-clock era as nowMs).
+    final posTsMs = pos.timestamp.millisecondsSinceEpoch;
+    if ((nowMs - posTsMs).abs() < 86400000 &&
+        posTsMs < _sessionStartWallMs - 5000) {
+      state = state.copyWith(
+        rejectedPointsCount: state.rejectedPointsCount + 1,
+      );
+      return;
+    }
     final signal = _classifySignal(pos.accuracy);
     final rawPoint = TrackedPoint(
       lat: pos.latitude,
