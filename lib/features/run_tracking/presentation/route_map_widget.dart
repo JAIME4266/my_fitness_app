@@ -48,6 +48,8 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
   bool _ownsController = false;
   bool _isFollowing = true;
   bool _mapReady = false;
+  bool _tileUnavailable = false;
+  int _tileErrorCount = 0;
   double _zoom = 16.0;
 
   MapController get _mapController => widget.controller ?? _internalController;
@@ -148,6 +150,9 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
             FlutterMap(
               mapController: _mapController,
               options: MapOptions(
+                backgroundColor: widget.darkMode
+                    ? const Color(0xFF101214)
+                    : const Color(0xFFF3F4F6),
                 initialCenter: center,
                 initialZoom: _zoom,
                 initialCameraFit: bounds != null
@@ -180,6 +185,16 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
                   tileBuilder: widget.darkMode && !useCartoDark
                       ? darkModeTileBuilder
                       : null,
+                  errorTileCallback: (tile, error, stackTrace) {
+                    _tileErrorCount++;
+                    if (!_tileUnavailable && _tileErrorCount >= 3 && mounted) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && !_tileUnavailable) {
+                          setState(() => _tileUnavailable = true);
+                        }
+                      });
+                    }
+                  },
                 ),
                 if (segments.any((s) => s.length >= 2))
                   PolylineLayer(
@@ -263,6 +278,43 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
                   ),
               ],
             ),
+            if (_tileUnavailable && widget.interactive)
+              Positioned(
+                top: 10,
+                left: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xCC181B20),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.cloud_off_rounded,
+                        size: 13,
+                        color: Colors.white70,
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'Map tiles offline — GPS route active',
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (widget.showRecenterButton)
               Positioned(
                 right: 12,
