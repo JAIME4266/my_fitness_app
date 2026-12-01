@@ -143,3 +143,11 @@ Measured on `build\app\outputs\flutter-apk\app-debug.apk` (**238.70 MB** / 250,2
 Specifically:
 - `flutter_map` is already proven in production/tests, adds 0 MB native footprint, and works cleanly inside `AppShell`'s `IndexedStack`.
 - `maplibre` (`0.4.0`) compiled cleanly for Android (`minSdk = 26`), integrates nicely behind `RunMapAdapter`, and offers a superior path to true dark vector tiles — **if** on-device testing confirms no `IndexedStack`/SurfaceView glitches and an acceptable APK size & tile-hosting plan (e.g., OpenFreeMap within fair-use + fallback or self-hosted/commercial vector tiles).
+
+---
+
+## 15. Final Phase 4 Decision
+
+- **Finalized Engine**: `flutter_map` (`^7.0.2`) via `RouteMapWidget` is retained as the sole production map engine.
+- **Cleanup Completed**: The experimental `maplibre` dependency (`^0.4.0`), `MapLibrePocScreen`, `test/maplibre_poc_test.dart`, and the temporary `RunMapAdapter` abstraction were removed to keep the codebase lean and avoid unnecessary native APK footprint or unused abstraction.
+- **Preserved**: All MapLibre PoC research, compatibility findings, APK size measurements, and tile-provider cost/policy notes remain documented in this report for future reference.
