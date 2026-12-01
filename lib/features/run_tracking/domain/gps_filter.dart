@@ -68,7 +68,7 @@ class GpsFilterResult {
   });
 }
 
-/// 5-stage GPS noise, Haversine distance, sport-specific spike & auto-pause filter.
+/// 5-stage GPS noise, Haversine distance, sport-specific spike & micro-jitter filter.
 class GpsFilter {
   static const double initialAcquisitionMaxAccuracyMeters = 35.0;
   static const double maxAccuracyMeters = 25.0;
@@ -76,8 +76,7 @@ class GpsFilter {
   static const double maxRunningSpeedMps = 10.5; // ~37.8 km/h
   static const double maxWalkingSpeedMps = 4.5; // ~16.2 km/h
   static const double maxCyclingSpeedMps = 22.0; // ~79.2 km/h
-  static const double autoPauseSpeedThresholdMps = 0.8;
-  static const int autoPauseWindowMs = 6000;
+  static const double minMovingSpeedThresholdMps = 0.8;
 
   static double maxSpeedMpsForSport(String sportType) {
     switch (sportType.toLowerCase()) {
@@ -171,7 +170,7 @@ class GpsFilter {
         : derivedSpeedMps;
 
     if (distM < minDisplacementMeters ||
-        effectiveSpeed < autoPauseSpeedThresholdMps) {
+        effectiveSpeed < minMovingSpeedThresholdMps) {
       return GpsFilterResult(
         verdict: GpsFilterVerdict.rejectedMicroJitter,
         isMoving: false,

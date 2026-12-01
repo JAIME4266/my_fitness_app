@@ -340,15 +340,18 @@ class RunRepository {
         ),
       );
 
-      // Sync any remaining RoutePoints without duplicating incrementally saved points.
+      // Sync any missing RoutePoints by timestamp without duplicating incrementally saved points.
       final existingPts = await db.getRoutePointsForWorkout(workoutId);
-      if (points.isNotEmpty && existingPts.length < points.length) {
+      final existingTimestamps = existingPts
+          .map((p) => p.timestampEpochMs)
+          .toSet();
+      if (points.isNotEmpty) {
         final companions = <RoutePointsCompanion>[];
         var seg = 0;
         for (var i = 0; i < points.length; i++) {
           final p = points[i];
           if (i > 0 && p.isSegmentBreak) seg++;
-          if (i < existingPts.length) continue;
+          if (existingTimestamps.contains(p.timestampEpochMs)) continue;
           companions.add(
             RoutePointsCompanion(
               workoutId: Value(workoutId),

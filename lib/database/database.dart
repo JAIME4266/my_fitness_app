@@ -559,9 +559,10 @@ class AppDatabase extends _$AppDatabase {
 
   // --- Training Redesign Queries (Schema v6) ---
   Stream<List<Workout>> watchAllWorkouts() {
-    return (select(
-      workouts,
-    )..orderBy([(t) => OrderingTerm.desc(t.startEpochMs)])).watch();
+    return (select(workouts)
+          ..where((t) => t.status.equals('completed'))
+          ..orderBy([(t) => OrderingTerm.desc(t.startEpochMs)]))
+        .watch();
   }
 
   Stream<List<ProgrammeEnrolment>> watchProgrammeEnrolments() {

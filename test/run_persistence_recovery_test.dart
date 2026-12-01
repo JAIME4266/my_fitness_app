@@ -157,6 +157,9 @@ void main() {
           VALUES
             ('legacy_run_1', 28.6139, 77.2090, 1700000001000),
             ('legacy_run_1', 28.6149, 77.2090, 1700000020000);
+          INSERT INTO daily_summaries (date, steps, active_calories, consumed_calories, target_calories, water_ml, last_sync)
+          VALUES
+            ('2026-11-30', 8420, 465, 1950, 2300, 2400, 1700000500);
           PRAGMA user_version = 6;
         ''');
           },
@@ -168,6 +171,11 @@ void main() {
 
       final allRecent = await db.getRecentWorkouts(limit: 10);
       expect(allRecent.length, 2);
+      final allWorkouts = await db.watchAllWorkouts().first;
+      expect(allWorkouts.map((w) => w.id).toSet(), {
+        'legacy_run_1',
+        'legacy_routine_1',
+      });
       final legacyRun = allRecent.firstWhere((w) => w.id == 'legacy_run_1');
       expect(legacyRun.status, 'completed');
       expect(legacyRun.elapsedSec, 0);
@@ -178,6 +186,15 @@ void main() {
       final pts = await db.getRoutePointsForWorkout('legacy_run_1');
       expect(pts.length, 2);
       expect(pts.every((p) => p.segmentIndex == 0), isTrue);
+
+      final summary = await db.getSummaryForDate('2026-11-30');
+      expect(summary, isNotNull);
+      expect(summary!.steps, 8420);
+      expect(summary.activeCalories, 465);
+      expect(summary.consumedCalories, 1950);
+      expect(summary.targetCalories, 2300);
+      expect(summary.waterMl, 2400);
+      expect(summary.lastSync?.millisecondsSinceEpoch, 1700000500 * 1000);
     });
 
     test('Persists points & segmentIndex incrementally, recovers interrupted run from Drift, and discards cleanly', () async {
@@ -221,8 +238,9 @@ void main() {
       // Allow fire-and-forget incremental writes to flush
       await Future<void>.delayed(const Duration(milliseconds: 50));
 
-      // Recording workout must NOT appear in completed GPS history
+      // Recording workout must NOT appear in completed GPS history or general Training History
       expect(await db.watchGpsWorkouts().first, isEmpty);
+      expect(await db.watchAllWorkouts().first, isEmpty);
       final interrupted = await db.getInterruptedRecordingWorkouts();
       expect(interrupted.length, 1);
       final recId = interrupted.first.id;
@@ -365,6 +383,87 @@ void main() {
       expect(state.phase, RunPhase.manuallyPaused);
       expect(state.savedWorkoutId, isNull);
       expect(state.lastSaveWarning, contains('Could not save workout'));
+    });
+
+    test('End-to-end interrupted recovery -> resume -> additional points -> finish saves without duplicate points or calories', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+
+      final t0 = 1700000000000;
+      final gps1 = _FakeGpsService();
+      final c1 = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          gpsLocationServiceProvider.overrideWithValue(gps1),
+        ],
+      );
+
+      final n1 = c1.read(runTrackerProvider.notifier);
+      await n1.startRun(nowOverrideMs: t0);
+
+      // Segment 0: 2 points
+      n1.onPositionUpdate(
+        _pos(28.6139, 77.2090, tsMs: t0 + 1000),
+        nowOverrideMs: t0 + 1000,
+      );
+      n1.onPositionUpdate(
+        _pos(28.6149, 77.2090, tsMs: t0 + 25000),
+        nowOverrideMs: t0 + 25000,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      // Simulate app interruption
+      c1.dispose();
+      SharedPreferences.setMockInitialValues({});
+
+      final gps2 = _FakeGpsService();
+      final c2 = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          gpsLocationServiceProvider.overrideWithValue(gps2),
+        ],
+      );
+      addTearDown(c2.dispose);
+
+      c2.read(runTrackerProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(c2.read(runTrackerProvider).hasUnfinishedDraft, isTrue);
+
+      final n2 = c2.read(runTrackerProvider.notifier);
+      await n2.restoreDraftRun();
+      await n2.resumeManual(nowOverrideMs: t0 + 40000);
+
+      // Segment 1: 2 additional points after resume
+      n2.onPositionUpdate(
+        _pos(28.6155, 77.2095, tsMs: t0 + 42000),
+        nowOverrideMs: t0 + 42000,
+      );
+      n2.onPositionUpdate(
+        _pos(28.6165, 77.2095, tsMs: t0 + 65000),
+        nowOverrideMs: t0 + 65000,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      await n2.finishAndSave(nowOverrideMs: t0 + 70000);
+      final finalState = c2.read(runTrackerProvider);
+      expect(finalState.phase, RunPhase.saved);
+      expect(finalState.savedWorkoutId, isNotNull);
+
+      final workoutId = finalState.savedWorkoutId!;
+      final allWorkouts = await db.watchAllWorkouts().first;
+      expect(allWorkouts.length, 1);
+      expect(allWorkouts.first.id, workoutId);
+      expect(allWorkouts.first.status, 'completed');
+
+      final savedPts = await db.getRoutePointsForWorkout(workoutId);
+      expect(savedPts.length, 4);
+      expect(savedPts.map((p) => p.timestampEpochMs).toSet().length, 4);
+      expect(savedPts.map((p) => p.segmentIndex).toList(), [0, 0, 1, 1]);
+
+      final todayKey = NutritionRepository.dateKeyFor(DateTime.now());
+      final summary = await db.getSummaryForDate(todayKey);
+      expect(summary, isNotNull);
+      expect(summary!.activeCalories, finalState.caloriesKcal.round());
     });
   });
 }
