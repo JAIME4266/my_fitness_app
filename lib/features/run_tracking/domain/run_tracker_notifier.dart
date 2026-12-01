@@ -422,7 +422,8 @@ class RunTrackerNotifier extends Notifier<RunTrackerState> {
         sportType: state.sportType,
       );
       if (secondCheck.verdict == GpsFilterVerdict.rejectedLowAccuracy ||
-          secondCheck.verdict == GpsFilterVerdict.rejectedUnrealisticSpike) {
+          secondCheck.verdict == GpsFilterVerdict.rejectedUnrealisticSpike ||
+          rawPoint.timestampEpochMs <= _recoveryAnchor!.timestampEpochMs) {
         _recoveryAnchor = null;
         state = state.copyWith(
           rejectedPointsCount: state.rejectedPointsCount + 1,
